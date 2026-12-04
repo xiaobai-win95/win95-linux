@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -14,7 +15,10 @@ import (
 	"syscall"
 )
 
-var darwinWholeDisk = regexp.MustCompile(`^disk[0-9]+$`)
+var (
+	darwinWholeDisk     = regexp.MustCompile(`^disk[0-9]+$`)
+	darwinPartitionDisk = regexp.MustCompile(`^(disk[0-9]+)(?:s[0-9]+)+$`)
+)
 
 type macVolumeRecord struct {
 	DeviceIdentifier string `json:"DeviceIdentifier"`
@@ -88,6 +92,17 @@ func EnumerateDisks() ([]Disk, error) {
 	}
 	volumesByPhysical := map[string][]Volume{}
 	systemPhysical := map[string]bool{}
+	containerDisk := map[string]string{}
+	for _, item := range list.AllDisksAndPartitions {
+		if len(item.APFSPhysicalStores) == 0 {
+			continue
+		}
+		for _, store := range item.APFSPhysicalStores {
+			if physical := darwinPhysicalDisk(store.DeviceIdentifier); physical != "" {
+				containerDisk[item.DeviceIdentifier] = physical
+			}
+		}
+	}
 	for _, item := range list.AllDisksAndPartitions {
 		if len(item.APFSPhysicalStores) == 0 {
 			continue
@@ -116,6 +131,9 @@ func EnumerateDisks() ([]Disk, error) {
 				volumesByPhysical[item.DeviceIdentifier] = append(volumesByPhysical[item.DeviceIdentifier], volume)
 			}
 		}
+	}
+	for physical, vols := range darwinVolumesFromMounts(containerDisk) {
+		volumesByPhysical[physical] = append(volumesByPhysical[physical], vols...)
 	}
 
 	var candidates []macDiskInfo
@@ -206,6 +224,62 @@ func darwinVolume(rec macVolumeRecord) Volume {
 	return v
 }
 
+func darwinCString(b []int8) string {
+	var sb strings.Builder
+	for _, c := range b {
+		if c == 0 {
+			break
+		}
+		sb.WriteByte(byte(c))
+	}
+	return sb.String()
+}
+
+// darwinVolumesFromMounts identifies disks through mounted /Volumes entries,
+// so external drives are recognized by the volumes the user actually sees.
+func darwinVolumesFromMounts(containerDisk map[string]string) map[string][]Volume {
+	out := map[string][]Volume{}
+	entries, err := os.ReadDir("/Volumes")
+	if err != nil {
+		return out
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if name == "" || strings.HasPrefix(name, ".") || entry.Type()&os.ModeSymlink != 0 {
+			continue
+		}
+		mountPoint := filepath.Join("/Volumes", name)
+		var st syscall.Statfs_t
+		if err := syscall.Statfs(mountPoint, &st); err != nil {
+			continue
+		}
+		device := darwinCString(st.Mntfromname[:])
+		if !strings.HasPrefix(device, "/dev/") {
+			continue
+		}
+		physical := darwinPhysicalDisk(strings.TrimPrefix(device, "/dev/"))
+		if physical == "" {
+			continue
+		}
+		if mapped, ok := containerDisk[physical]; ok {
+			physical = mapped
+		}
+		v := Volume{
+			Name:       name,
+			MountPoint: mountPoint,
+			FileSystem: darwinCString(st.Fstypename[:]),
+			Size:       uint64(st.Blocks) * uint64(st.Bsize),
+			Free:       uint64(st.Bavail) * uint64(st.Bsize),
+			ReadOnly:   st.Flags&1 != 0,
+		}
+		if v.Free <= v.Size {
+			v.Used = v.Size - v.Free
+		}
+		out[physical] = append(out[physical], v)
+	}
+	return out
+}
+
 func darwinVolumeIsSystem(rec macVolumeRecord) bool {
 	if rec.MountPoint == "/" || rec.MountPoint == "/System/Volumes/Data" {
 		return true
@@ -222,11 +296,13 @@ func darwinPhysicalDisk(partitionID string) string {
 	if partitionID == "" {
 		return ""
 	}
-	idx := strings.IndexByte(partitionID, 's')
-	if idx <= 4 {
-		return ""
+	if m := darwinPartitionDisk.FindStringSubmatch(partitionID); m != nil {
+		return m[1]
 	}
-	return partitionID[:idx]
+	if darwinWholeDisk.MatchString(partitionID) {
+		return partitionID
+	}
+	return ""
 }
 
 func darwinDiskNumber(id string) int {

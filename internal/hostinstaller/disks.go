@@ -6,7 +6,10 @@ func uniqueVolumes(in []Volume) []Volume {
 	seen := map[string]bool{}
 	out := in[:0]
 	for _, v := range in {
-		key := v.MountPoint + "\x00" + v.Name
+		key := v.MountPoint
+		if key == "" {
+			key = "name\x00" + v.Name
+		}
 		if seen[key] {
 			continue
 		}

@@ -37,7 +37,7 @@
         <option value="it">Italiano</option>
       </select>
       <span class="menu-spacer"></span>
-      <span class="menu-version"><span data-i18n="installer_version">安装程序</span> __WIN95_VERSION__</span>
+      <span class="menu-version"><span data-i18n="installer_version">安装程序</span> Install-v__WIN95_VERSION__</span>
     </div>
     <div class="window-body">
       <aside class="brand-panel" aria-hidden="true">
@@ -52,7 +52,7 @@
           <p data-i18n="brand_line1">经典界面，全新内核</p>
           <p data-i18n="brand_line2">安装到 U 盘或移动硬盘</p>
         </div>
-        <div class="brand-version">v__WIN95_VERSION__</div>
+        <div class="brand-version">Install-v__WIN95_VERSION__</div>
         <div class="brand-floppy">
           <div class="floppy-slot"></div>
           <div class="floppy-label">WIN95<br>LINUX</div>
@@ -70,6 +70,10 @@
         <section class="step active" id="step-welcome">
           <h1 class="fangsong welcome-title" data-i18n="welcome_title">欢迎使用 Windows 95 Linux 安装程序</h1>
           <p class="welcome-sub" data-i18n="welcome_subtitle">这个向导会把 Windows 95 Linux 写入你选择的磁盘，并让它能够通过 UEFI 启动。</p>
+          <div class="notice">
+            <img src="/assets/disk.svg" alt="" width="24" height="24">
+            <div><strong data-i18n="installer_disk_notice_title">这是在制作安装盘</strong><span data-i18n="installer_disk_notice">本程序把 Windows 95 Linux 安装盘写入 U 盘或移动硬盘，不会把系统安装到这台电脑。</span></div>
+          </div>
           <div id="updateBanner" class="update-banner" hidden>
             <img src="/assets/disk.svg" alt="" width="32" height="32">
             <div class="update-copy">

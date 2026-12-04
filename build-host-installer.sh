@@ -10,7 +10,7 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 
 GO="$ROOT/.toolchain/go/bin/go"
-VERSION="${VERSION:-26.6.1}"
+VERSION="${VERSION:-1.0}"
 REPO_SLUG="${REPO_SLUG:-xiaobai-win95/win95-linux}"
 TAG="${TAG:-v$VERSION}"
 BUILD_DATE="${BUILD_DATE:-$(date +%Y-%m-%d)}"
@@ -118,7 +118,7 @@ asset_json() {
 	printf '  "format": 1,\n'
 	printf '  "version": "%s",\n' "$VERSION"
 	printf '  "released": "%s",\n' "$BUILD_DATE"
-	printf '  "notes": "Windows95 Linux 安装程序 %s：跨平台安装向导、GitHub 版本目录、校验下载、安全写盘与安装器自动更新。",\n' "$VERSION"
+	printf '  "notes": "Install-v%s：把 Windows 95 Linux 安装盘写入 U 盘或移动硬盘（不会安装到本机），支持 GitHub 版本目录、校验下载、安全写盘与自动更新。",\n' "$VERSION"
 	printf '  "assets": {\n'
 	asset_json "macos-universal" "$MAC_ZIP"; printf ',\n'
 	asset_json "windows-amd64" "win95-installer-windows-amd64.exe"; printf ',\n'
@@ -137,8 +137,12 @@ cp "$REL/win95-installer-windows-amd64.exe" "$REL/win95-installer-windows-arm64.
 	"$REL/win95-installer-linux-amd64" "$REL/win95-installer-linux-arm64" "$DELIVERY/Other Platforms/"
 cp "$REL/SHA256SUMS" "$DELIVERY/Other Platforms/SHA256SUMS.txt"
 cat > "$DELIVERY/安装说明.txt" <<'EOF'
-Windows95 Linux 安装程序
-========================
+Windows95 Linux 安装盘制作程序 (Install-v1.0)
+==============================================
+
+这个程序制作的是“安装盘”，不是把 Windows 95 Linux 安装到本机：
+它把可 UEFI 启动的安装镜像写入 U 盘或移动硬盘，写好后请用这块
+磁盘启动目标电脑，再在目标电脑上完成系统安装。
 
 macOS（Apple 芯片，UEFI 启动）
   双击“Install Windows95 Linux.app”，向导会在浏览器中打开。

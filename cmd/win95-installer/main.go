@@ -27,7 +27,7 @@ func main() {
 	)
 	flag.Parse()
 	if *showVer {
-		fmt.Println(version)
+		fmt.Println("Install-v" + version)
 		return
 	}
 	if *helper != "" {

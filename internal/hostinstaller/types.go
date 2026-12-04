@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	DefaultVersion = "26.6.1"
+	DefaultVersion = "1.0"
 	DefaultRepo    = "xiaobai-win95/win95-linux"
 	ImageAssetName = "win95-installer-aarch64.img"
 	// The target image is an ARM64 UEFI GPT image. BIOS hosts cannot execute it.
