@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"net"
 	"net/http"
 	"sort"
 	"strings"
@@ -286,6 +287,10 @@ func normalizeRepo(s string) string {
 func newHTTPClient() *http.Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.MaxIdleConnsPerHost = 4
+	transport.ResponseHeaderTimeout = 25 * time.Second
+	transport.TLSHandshakeTimeout = 10 * time.Second
+	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
+	transport.DialContext = dialer.DialContext
 	return &http.Client{
 		Timeout:   0,
 		Transport: transport,

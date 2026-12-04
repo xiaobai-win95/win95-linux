@@ -114,22 +114,9 @@ func fetchImageSHA(ctx context.Context, client *http.Client, asset *Asset) (stri
 	if asset == nil || asset.URL == "" {
 		return "", fmt.Errorf("missing SHA-256 asset")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, asset.URL, nil)
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("User-Agent", "Windows95LinuxInstaller")
-	resp, err := client.Do(req)
+	body, err := fetchBytesWithMirrors(ctx, client, asset.URL, 64<<10)
 	if err != nil {
 		return "", fmt.Errorf("download SHA-256 file: %w", err)
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-	if err != nil {
-		return "", err
-	}
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("SHA-256 file returned HTTP %d", resp.StatusCode)
 	}
 	sha, name, err := parseSHAFile(body)
 	if err != nil {

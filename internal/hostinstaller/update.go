@@ -2,8 +2,6 @@ package hostinstaller
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -110,22 +108,9 @@ func (a *App) fetchUpdateManifest(ctx context.Context, asset *Asset) (*UpdateMan
 	if !trustedGitHubURL(asset.URL) {
 		return nil, fmt.Errorf("installer update manifest is not hosted on GitHub")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, asset.URL, nil)
+	data, err := fetchBytesWithMirrors(ctx, a.client, asset.URL, 256<<10)
 	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("User-Agent", "Windows95LinuxInstaller")
-	resp, err := a.client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 256<<10))
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("installer update manifest returned HTTP %d", resp.StatusCode)
+		return nil, fmt.Errorf("installer update manifest: %w", err)
 	}
 	var manifest UpdateManifest
 	if err := json.Unmarshal(data, &manifest); err != nil {
@@ -286,50 +271,13 @@ func downloadVerified(ctx context.Context, client *http.Client, asset UpdateAsse
 	}
 	tmp := dest + ".part"
 	_ = os.Remove(tmp)
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o700)
-	if err != nil {
-		return err
-	}
-	ok := false
-	defer func() {
-		if !ok {
-			f.Close()
-			_ = os.Remove(tmp)
-		}
-	}()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, asset.URL, nil)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("User-Agent", "Windows95LinuxInstaller")
-	resp, err := client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("update server returned HTTP %d", resp.StatusCode)
-	}
-	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, asset.Size+1))
-	if err != nil {
-		return err
-	}
-	if n != asset.Size {
-		return fmt.Errorf("update size mismatch: expected %d, got %d", asset.Size, n)
-	}
-	if !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), asset.SHA256) {
-		return fmt.Errorf("update SHA-256 mismatch")
-	}
-	if err := f.Sync(); err != nil {
-		return err
-	}
-	if err := f.Close(); err != nil {
+	if err := downloadToFileWithMirrors(ctx, client, asset.URL, tmp, asset.Size, asset.SHA256, nil); err != nil {
+		_ = os.Remove(tmp)
 		return err
 	}
 	if err := os.Rename(tmp, dest); err != nil {
+		_ = os.Remove(tmp)
 		return err
 	}
-	ok = true
 	return nil
 }

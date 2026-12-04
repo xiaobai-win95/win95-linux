@@ -204,101 +204,33 @@ func (a *App) runDownload(ctx context.Context, opID string, version VersionInfo)
 	part := target + ".part"
 	_ = os.Remove(part)
 	stage("downloading", "op_downloading", 3, 0, version.Image.Size)
-	f, err := os.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	err = downloadToFileWithMirrors(ctx, a.client, version.Image.URL, part, version.Image.Size, expected, func(done, total int64) {
+		p := 3.0
+		if total > 0 {
+			p += float64(done) / float64(total) * 92
+		}
+		stage("downloading", "op_downloading", p, done, total)
+	})
 	if err != nil {
-		fail("download_open_failed", err)
-		return
-	}
-	removePart := true
-	defer func() {
-		if removePart {
-			f.Close()
-			_ = os.Remove(part)
+		switch {
+		case errors.Is(err, errChecksumMismatch):
+			fail("sha_mismatch", fmt.Errorf("image SHA-256 mismatch: %v", err))
+		case errors.Is(err, errSizeMismatch):
+			fail("size_mismatch", fmt.Errorf("image size mismatch: %v", err))
+		default:
+			fail("download_failed", err)
 		}
-	}()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, version.Image.URL, nil)
-	if err != nil {
-		fail("download_request_failed", err)
+		_ = os.Remove(part)
 		return
 	}
-	req.Header.Set("User-Agent", "Windows95LinuxInstaller")
-	resp, err := a.client.Do(req)
-	if err != nil {
-		fail("download_failed", err)
-		return
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		fail("download_failed", fmt.Errorf("image server returned HTTP %d", resp.StatusCode))
-		return
-	}
-	h := sha256.New()
-	buf := make([]byte, 1<<20)
-	var done int64
-	lastUpdate := time.Now()
-	reader := io.Reader(resp.Body)
-	if version.Image.Size > 0 {
-		reader = io.LimitReader(resp.Body, version.Image.Size+1)
-	}
-	for {
-		if err := ctx.Err(); err != nil {
-			fail("cancelled", err)
-			return
-		}
-		n, rerr := reader.Read(buf)
-		if n > 0 {
-			done += int64(n)
-			if version.Image.Size > 0 && done > version.Image.Size {
-				fail("download_too_large", errors.New("image download exceeded the advertised size"))
-				return
-			}
-			if _, err := f.Write(buf[:n]); err != nil {
-				fail("download_write_failed", err)
-				return
-			}
-			_, _ = h.Write(buf[:n])
-			if time.Since(lastUpdate) > 150*time.Millisecond {
-				p := 3.0
-				if version.Image.Size > 0 {
-					p += float64(done) / float64(version.Image.Size) * 92
-				}
-				stage("downloading", "op_downloading", p, done, version.Image.Size)
-				lastUpdate = time.Now()
-			}
-		}
-		if rerr == io.EOF {
-			break
-		}
-		if rerr != nil {
-			fail("download_failed", rerr)
-			return
-		}
-	}
-	if err := f.Sync(); err != nil {
-		fail("download_sync_failed", err)
-		return
-	}
-	if err := f.Close(); err != nil {
-		fail("download_close_failed", err)
-		return
-	}
-	sum := hex.EncodeToString(h.Sum(nil))
-	stage("verifying", "op_verifying", 97, done, done)
-	if sum != expected {
-		fail("sha_mismatch", fmt.Errorf("image SHA-256 mismatch: expected %s, got %s", expected, sum))
-		return
-	}
-	if version.Image.Size > 0 && done != version.Image.Size {
-		fail("size_mismatch", fmt.Errorf("image size mismatch: expected %d, got %d", version.Image.Size, done))
-		return
-	}
+	stage("verifying", "op_verifying", 97, version.Image.Size, version.Image.Size)
 	if err := os.Rename(part, target); err != nil {
+		_ = os.Remove(part)
 		fail("download_finalize_failed", err)
 		return
 	}
-	removePart = false
-	a.setImage(&CacheImage{Tag: version.Tag, Path: target, Size: done, SHA256: sum, Verified: time.Now()})
-	stage("ready", "op_ready", 100, done, done)
+	a.setImage(&CacheImage{Tag: version.Tag, Path: target, Size: version.Image.Size, SHA256: expected, Verified: time.Now()})
+	stage("ready", "op_ready", 100, version.Image.Size, version.Image.Size)
 	a.finishOperation(opID, "ready", "op_ready", true, "", "")
 }
 
