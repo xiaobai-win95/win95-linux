@@ -13,6 +13,7 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"mime"
 	"net"
 	"net/http"
 	"os"
@@ -25,6 +26,10 @@ import (
 
 //go:embed web/*
 var embeddedWeb embed.FS
+
+func init() {
+	_ = mime.AddExtensionType(".woff2", "font/woff2")
+}
 
 var supportedLanguages = map[string]bool{
 	"zh-CN": true, "zh-TW": true, "en": true, "ja": true, "ko": true,
