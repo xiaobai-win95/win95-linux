@@ -1,0 +1,215 @@
+#!/bin/sh
+# WeChat for the MUSL world: the official glibc ARM64 build is extracted to
+# /opt/wechat-musl and executed directly on Alpine via gcompat, without the
+# 5GB Arch Linux chroot. gcompat cannot implement every glibc entry point, so
+# this route is explicitly experimental; the launcher verifies the real start
+# and every failure is reported with the route log.
+#
+# The install package is shared with the Arch route (same official deb).
+
+CACHE=/var/cache/win95
+DEB="$CACHE/WeChatLinux_arm64.deb"
+PREFIX=/opt/wechat-musl
+MARKER="$PREFIX/.win95-ok"
+URL="https://dldir1v6.qq.com/weixin/Universal/Linux/WeChatLinux_arm64.deb"
+URL2="https://dldir1.qq.com/weixin/Universal/Linux/WeChatLinux_arm64.deb"
+DEB_TOTAL=211858460
+LOG=/var/log/win95-wechat-musl-setup.log
+NOTIFY=/usr/bin/win95-notify
+STATUS=/usr/bin/win95-install-status
+TITLE=${WIN95_INSTALL_TITLE:-微信 MUSL 实验版安装}
+
+log() {
+	echo "$(date '+%F %T') $*" >>"$LOG" 2>/dev/null
+}
+
+notify() {
+	[ -x "$NOTIFY" ] || return 0
+	"$NOTIFY" "$1" "$2" >/dev/null 2>&1
+}
+
+status() {
+	[ -x "$STATUS" ] || return 0
+	"$STATUS" "$@" >/dev/null 2>&1
+}
+
+fail() {
+	wms_message=$1
+	log "FAILED: $wms_message"
+	status fail "$wms_message"
+	notify "微信 MUSL 实验版" "$wms_message"
+	echo "win95-wechat-musl-setup: $wms_message" >&2
+	exit 1
+}
+
+wechat_musl_healthy() {
+	[ -x "$PREFIX/wechat" ] || return 1
+	[ -f "$MARKER" ] || return 1
+	find "$PREFIX" -name 'libandromeda.so*' 2>/dev/null | grep -q . || return 1
+	[ -e /lib/ld-linux-aarch64.so.1 ] || return 1
+	return 0
+}
+
+deb_size() {
+	wc -c <"$DEB" 2>/dev/null || echo 0
+}
+
+monitor_download() {
+	md_start=$1
+	md_end=$2
+	md_size=$(deb_size)
+	md_span=$((md_end - md_start))
+	md_pct=$((md_start + md_size * md_span / DEB_TOTAL))
+	[ "$md_pct" -gt "$md_end" ] && md_pct=$md_end
+	status set "$md_pct" "正在下载微信安装包（$((md_size / 1048576)) / $((DEB_TOTAL / 1048576)) MB）"
+}
+
+fetch() {
+	f_url=$1
+	log "download attempt: $f_url size=$(deb_size)"
+	exitfile="$CACHE/win95-wechat-fetch.exit"
+	rm -f "$exitfile"
+	(curl -fL -C - --retry 3 --retry-delay 2 --connect-timeout 20 --speed-time 90 --speed-limit 512 \
+		-o "$DEB" -w 'curl http=%{http_code} bytes=%{size_download}\n' \
+		"$f_url" 2>>"$LOG" >>"$LOG"; echo $? >"$exitfile") &
+	pid=$!
+	while [ ! -f "$exitfile" ]; do
+		monitor_download 5 45
+		sleep 2
+	done
+	st=$(cat "$exitfile" 2>/dev/null || echo 1)
+	rm -f "$exitfile"
+	wait "$pid" 2>/dev/null || true
+	log "attempt result: status=$st size=$(deb_size)"
+	return "$st"
+}
+
+[ "$(id -u)" = 0 ] || { echo "win95-wechat-musl-setup: must run as root" >&2; exit 1; }
+[ "$(uname -m)" = aarch64 ] || { echo "win95-wechat-musl-setup: the MUSL route requires ARM64" >&2; exit 1; }
+[ -x /sbin/apk ] || { echo "win95-wechat-musl-setup: Alpine apk is required" >&2; exit 1; }
+: >"$LOG" 2>/dev/null || true
+
+if wechat_musl_healthy; then
+	echo "WeChat MUSL route is already installed."
+	exit 0
+fi
+
+mkdir -p "$CACHE"
+avail=$(df -Pk /opt 2>/dev/null | awk 'NR==2 {print $4}')
+if [ -z "$avail" ] || [ "$avail" -lt 2000000 ]; then
+	fail "磁盘空间不足：MUSL 路线至少需要 2GB 可用空间"
+fi
+
+status begin "$TITLE" "正在准备 gcompat 与图形组件…"
+log "installing gcompat and runtime packages"
+
+CORE="gcompat patchelf libarchive-tools curl xclip dbus dbus-x11
+font-wqy-zenhei mesa mesa-egl mesa-gles mesa-gl mesa-dri-gallium"
+# shellcheck disable=SC2086
+if ! apk add --no-cache $CORE >>"$LOG" 2>&1; then
+	fail "gcompat 核心组件安装失败，详见 $LOG"
+fi
+[ -e /lib/ld-linux-aarch64.so.1 ] || fail "gcompat 未提供 glibc 加载器 /lib/ld-linux-aarch64.so.1"
+
+# Extra runtime libraries. Alpine package names drift between releases, so a
+# failed bulk install is retried per package and missing ones are skipped:
+# the RUNPATH patching below and the launcher log surface real gaps.
+OPT="font-noto-cjk alsa-lib pulseaudio-libs zlib nss nspr libx11 libxcb
+libxext libxrender libxi libxfixes libxcursor libxrandr libxinerama
+libxcomposite libxdamage libsm libice libxtst libxss libxkbcommon
+at-spi2-core pango cairo gdk-pixbuf harfbuzz libnotify libepoxy libpng
+libjpeg-turbo libwebp tiff expat libffi pcre2 libdrm libsecret cups-libs
+xcb-util-cursor xcb-util-image xcb-util-keysyms xcb-util-renderutil xcb-util-wm
+qt5-qtbase qt5-qtsvg qt5-qtdeclarative"
+# shellcheck disable=SC2086
+if ! apk add --no-cache $OPT >>"$LOG" 2>&1; then
+	log "bulk optional install failed; retrying per package"
+	for wms_pkg in $OPT; do
+		apk add --no-cache "$wms_pkg" >>"$LOG" 2>&1 || log "skipping unavailable optional package: $wms_pkg"
+	done
+fi
+status set 48 "图形与运行库组件已就绪"
+
+size=$(deb_size)
+if [ "$size" -ge 200000000 ]; then
+	magic=$(head -c 8 "$DEB" 2>/dev/null)
+	if [ "$magic" != '!<arch>' ]; then
+		log "cached deb has no ar magic; removing $size-byte file"
+		rm -f "$DEB"
+		size=0
+	fi
+fi
+if [ "$size" -lt 200000000 ]; then
+	status set 5 "正在下载微信 ARM64 官方安装包…"
+	notify "微信 MUSL 实验版" "正在下载微信 ARM64 官方安装包（约 200MB），与 Arch 路线共用缓存。"
+	if ! fetch "$URL"; then
+		log "primary host failed; trying $URL2"
+		if ! fetch "$URL2"; then
+			fail "微信安装包下载失败，详见 $LOG；重试可断点续传"
+		fi
+	fi
+fi
+size=$(deb_size)
+if [ "$size" -lt 200000000 ]; then
+	fail "安装包不完整（$size 字节），请重试以断点续传"
+fi
+status set 50 "微信安装包已就绪"
+
+member=$(bsdtar -tf "$DEB" 2>/dev/null | grep -E '(^|/)data\.tar(\.(xz|gz|zst|bz2))?$' | head -n 1)
+[ -n "$member" ] || fail "安装包内未找到 data.tar，详见 $LOG"
+status set 70 "正在解压微信到 /opt/wechat-musl…"
+stage=/var/tmp/win95-wechat-musl-stage
+rm -rf "$stage"
+mkdir -p "$stage" || fail "无法创建解压临时目录"
+if ! bsdtar -xOf "$DEB" "$member" 2>>"$LOG" | bsdtar -xf - -C "$stage" >>"$LOG" 2>&1; then
+	rm -rf "$stage"
+	fail "微信解压失败，详见 $LOG"
+fi
+[ -x "$stage/opt/wechat/wechat" ] || { rm -rf "$stage"; fail "解压后未找到微信主程序"; }
+rm -rf "$PREFIX"
+mv "$stage/opt/wechat" "$PREFIX" || { rm -rf "$stage"; fail "无法移动微信目录到 $PREFIX"; }
+rm -rf "$stage"
+ln -snf "$PREFIX/wechat" /usr/local/bin/wechat-musl
+
+andro=$(find "$PREFIX" -name 'libandromeda.so*' 2>/dev/null | head -n 1)
+if [ -z "$andro" ]; then
+	log "libandromeda.so is absent from the extracted tree:"
+	ls -la "$PREFIX" >>"$LOG" 2>&1 || true
+	fail "安装包内未找到 libandromeda.so，安装包可能不完整"
+fi
+log "found libandromeda: $andro"
+
+status set 86 "正在修正动态库路径与可执行栈标记…"
+rpath='$ORIGIN:$ORIGIN/lib:$ORIGIN/lib64:'"$PREFIX:$PREFIX/lib:$PREFIX/lib64"
+find "$PREFIX" -mindepth 2 -type f -name '*.so*' | while IFS= read -r f; do
+	b=$(basename "$f")
+	[ -e "$PREFIX/$b" ] || ln -sfn "$f" "$PREFIX/$b" 2>/dev/null || true
+done
+find "$PREFIX" -type f \( -name '*.so' -o -name '*.so.*' -o -perm -u+x \) | while IFS= read -r f; do
+	patchelf --clear-execstack "$f" >/dev/null 2>&1 || true
+	patchelf --set-rpath "$rpath" "$f" >/dev/null 2>&1 || true
+done
+status set 94 "正在校验 gcompat 加载链…"
+
+interp=$(patchelf --print-interpreter "$PREFIX/wechat" 2>/dev/null)
+[ -n "$interp" ] || interp=/lib/ld-linux-aarch64.so.1
+[ -e "$interp" ] || fail "缺少 glibc 加载器 $interp，gcompat 安装不完整"
+case "$interp" in
+*/ld-linux-aarch64.so.1*) ;;
+*) fail "微信主程序的加载器不是 glibc aarch64：$interp" ;;
+esac
+head -c 4 "$PREFIX/wechat" | od -An -tx1 | tr -d ' \n' | grep -q '^7f454c46$' || fail "微信主程序不是 ELF 文件"
+
+{
+	printf 'route=musl\n'
+	printf 'runtime=gcompat\n'
+	printf 'interp=%s\n' "$interp"
+	printf 'ok %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+} >"$MARKER"
+chmod 0644 "$MARKER"
+# The deb deliberately stays in $CACHE so the Arch route can reuse it.
+status done "MUSL 实验版微信安装完成（gcompat），正在启动…"
+notify "微信 MUSL 实验版" "已在纯 MUSL 环境安装微信（gcompat），正在启动。"
+log "wechat musl installed; marker written"
+echo "WeChat MUSL installation complete."
+exit 0

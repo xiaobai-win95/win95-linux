@@ -1,0 +1,52 @@
+#!/bin/sh
+# Launch WeChat on pure MUSL (Alpine) through gcompat. The official glibc
+# ARM64 build lives in /opt/wechat-musl; gcompat supplies the glibc ABI.
+# Mesa llvmpipe provides GL because the VM has no GPU.
+
+PREFIX=/opt/wechat-musl
+NOTIFY=/usr/bin/win95-notify
+
+notify() {
+	[ -x "$NOTIFY" ] || return 0
+	"$NOTIFY" "$1" "$2" >/dev/null 2>&1
+}
+
+if [ ! -x "$PREFIX/wechat" ] || [ ! -f "$PREFIX/.win95-ok" ]; then
+	echo "win95-wechat-musl-run: WeChat MUSL route is not installed" >&2
+	notify "微信 MUSL 实验版" "MUSL 版微信尚未正确安装，请从开始菜单重新运行微信以自动修复。"
+	exit 1
+fi
+
+# A session bus at a stable path; dbus-run-session would put its socket in
+# /tmp, which other subsystems cannot reach.
+mkdir -p /run/user/0
+chmod 0700 /run/user/0
+if [ ! -S /run/user/0/bus ] && command -v dbus-daemon >/dev/null 2>&1; then
+	rm -f /run/user/0/bus
+	dbus-daemon --session --address=unix:path=/run/user/0/bus --fork >/dev/null 2>&1 || true
+fi
+if [ -S /run/user/0/bus ]; then
+	DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/0/bus
+	export DBUS_SESSION_BUS_ADDRESS
+fi
+
+export DISPLAY="${DISPLAY:-:1}"
+exec /usr/bin/env -i \
+	DISPLAY="$DISPLAY" \
+	XAUTHORITY="${XAUTHORITY:-/root/.Xauthority}" \
+	HOME=/root USER=root LOGNAME=root \
+	LANG=zh_CN.UTF-8 LANGUAGE=zh_CN:zh \
+	PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+	XDG_RUNTIME_DIR=/run/user/0 \
+	XDG_SESSION_TYPE=x11 \
+	XDG_CURRENT_DESKTOP=XFCE \
+	DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" \
+	LD_LIBRARY_PATH="$PREFIX:$PREFIX/lib:$PREFIX/lib64" \
+	GDK_BACKEND=x11 \
+	QT_QPA_PLATFORM=xcb \
+	QT_QPA_PLATFORMTHEME= \
+	NO_AT_BRIDGE=1 \
+	ELECTRON_OZONE_PLATFORM_HINT=x11 \
+	LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe \
+	"$PREFIX/wechat" --no-sandbox --disable-setuid-sandbox \
+		--disable-dev-shm-usage

@@ -184,7 +184,7 @@ func ensureCACertificates() (setupStatus, string) {
 	if err != nil {
 		return setupWarn, "未找到 apk，HTTPS 可能不可用（本地页面不受影响）"
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, apk, "add", "--no-cache", "ca-certificates")
 	out, err := cmd.CombinedOutput()

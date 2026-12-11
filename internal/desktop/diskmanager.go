@@ -11,9 +11,11 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf16"
 
 	"win95linux/internal/disk"
+	"win95linux/internal/gpt"
 	"win95linux/internal/ui"
 )
 
@@ -760,21 +762,86 @@ func executeDiskOperation(op diskManagerOp, target diskOperationTarget) error {
 	opts := []disk.Option{disk.Options{ExpectedDeviceID: target.device.DeviceID}}
 	switch op {
 	case diskManagerCreate:
-		return disk.CreatePartition(target.path, target.spec, opts...)
+		err := disk.CreatePartition(target.path, target.spec, opts...)
+		if err != nil {
+			return err
+		}
+		refreshKernelPartitions(target.path)
+		return nil
 	case diskManagerDelete:
-		return disk.DeletePartition(target.path, target.partition.Number, opts...)
+		err := disk.DeletePartition(target.path, target.partition.Number, opts...)
+		if err != nil {
+			return err
+		}
+		refreshKernelPartitions(target.path)
+		return nil
 	case diskManagerResize:
-		return disk.ResizePartition(target.path, target.partition.Number, target.spec.EndSector, opts...)
+		err := disk.ResizePartition(target.path, target.partition.Number, target.spec.EndSector, opts...)
+		if err != nil {
+			return err
+		}
+		refreshKernelPartitions(target.path)
+		return nil
 	case diskManagerFormat:
-		return disk.FormatPartition(target.path, target.partition.Number, target.filesystem, opts...)
+		return formatPartitionRescanning(target, opts)
 	case diskManagerBackup:
 		_, err := disk.BackupTable(target.path, target.backupPath)
 		return err
 	case diskManagerRestore:
-		return disk.RestoreTable(target.path, target.backup, opts...)
+		err := disk.RestoreTable(target.path, target.backup, opts...)
+		if err != nil {
+			return err
+		}
+		refreshKernelPartitions(target.path)
+		return nil
 	default:
 		return errors.New("未知磁盘操作")
 	}
+}
+
+// refreshKernelPartitions makes the kernel re-read the partition table so that
+// device nodes under /dev match the bytes just written. Without it the next
+// operation (format, mount) can work on stale nodes and fail with
+// "no such file or directory" or an identity/size mismatch.
+func refreshKernelPartitions(path string) {
+	for attempt := 0; attempt < 3; attempt++ {
+		if err := gpt.RereadPartitions(path); err == nil {
+			return
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+func formatPartitionRescanning(target diskOperationTarget, opts []disk.Option) error {
+	refreshKernelPartitions(target.path)
+	var lastErr error
+	for attempt := 0; attempt < 2; attempt++ {
+		if attempt > 0 {
+			refreshKernelPartitions(target.path)
+			time.Sleep(300 * time.Millisecond)
+		}
+		err := disk.FormatPartition(target.path, target.partition.Number, target.filesystem, opts...)
+		if err == nil {
+			return nil
+		}
+		lastErr = err
+		if !stalePartitionError(err) {
+			return err
+		}
+	}
+	return fmt.Errorf("%w（已重新扫描分区表并重试；如果仍失败，请断开磁盘后重新连接，或重新选择分区）", lastErr)
+}
+
+func stalePartitionError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "rescan the table") ||
+		strings.Contains(msg, "no such file or directory") ||
+		strings.Contains(msg, "partition identity") ||
+		strings.Contains(msg, "unexpected size") ||
+		strings.Contains(msg, "device or resource busy")
 }
 
 type diskPrepareResult struct {

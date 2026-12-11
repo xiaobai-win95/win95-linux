@@ -3,6 +3,7 @@ package hostinstaller
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -30,28 +31,36 @@ type githubAsset struct {
 	Size        int64  `json:"size"`
 }
 
+// fetchVersionsWithRetry tolerates flickering GitHub API connectivity by
+// giving the release listing a second attempt before reporting a failure.
+func fetchVersionsWithRetry(ctx context.Context, client *http.Client, repo string) (VersionCatalog, error) {
+	var lastErr error
+	for attempt := 0; attempt < 2; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return VersionCatalog{}, ctx.Err()
+			case <-time.After(1500 * time.Millisecond):
+			}
+		}
+		catalog, err := fetchVersions(ctx, client, repo)
+		if err == nil {
+			return catalog, nil
+		}
+		lastErr = err
+	}
+	return VersionCatalog{}, lastErr
+}
+
 func fetchVersions(ctx context.Context, client *http.Client, repo string) (VersionCatalog, error) {
 	owner, name, ok := strings.Cut(repo, "/")
 	if !ok {
 		return VersionCatalog{}, fmt.Errorf("invalid repository %q", repo)
 	}
 	u := fmt.Sprintf("%s/repos/%s/%s/releases?per_page=100", githubAPI, url.PathEscape(owner), url.PathEscape(name))
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	body, err := githubGetJSON(ctx, client, u, 8<<20)
 	if err != nil {
 		return VersionCatalog{}, err
-	}
-	setGitHubHeaders(req)
-	resp, err := client.Do(req)
-	if err != nil {
-		return VersionCatalog{}, fmt.Errorf("GitHub release request failed: %w", err)
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
-	if err != nil {
-		return VersionCatalog{}, err
-	}
-	if resp.StatusCode != http.StatusOK {
-		return VersionCatalog{}, fmt.Errorf("GitHub releases returned HTTP %d: %s", resp.StatusCode, apiErrorDetail(body))
 	}
 	var releases []githubRelease
 	if err := json.Unmarshal(body, &releases); err != nil {
@@ -59,6 +68,66 @@ func fetchVersions(ctx context.Context, client *http.Client, repo string) (Versi
 	}
 	catalog := VersionCatalog{Repo: repo, FetchedAt: time.Now(), Versions: buildVersionList(releases)}
 	return catalog, nil
+}
+
+// githubGetJSON performs a GitHub API GET with one retry and turns raw
+// context deadline errors into a readable network message.
+func githubGetJSON(ctx context.Context, client *http.Client, u string, limit int64) ([]byte, error) {
+	var lastErr error
+	for attempt := 0; attempt < 2; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return nil, networkContextError(ctx, ctx.Err())
+			case <-time.After(1500 * time.Millisecond):
+			}
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+		if err != nil {
+			return nil, err
+		}
+		setGitHubHeaders(req)
+		resp, err := client.Do(req)
+		if err != nil {
+			lastErr = networkContextError(ctx, err)
+			if ctx.Err() != nil {
+				return nil, lastErr
+			}
+			continue
+		}
+		body, rerr := io.ReadAll(io.LimitReader(resp.Body, limit))
+		resp.Body.Close()
+		if rerr != nil {
+			lastErr = networkContextError(ctx, rerr)
+			if ctx.Err() != nil {
+				return nil, lastErr
+			}
+			continue
+		}
+		if resp.StatusCode != http.StatusOK {
+			err := fmt.Errorf("GitHub releases returned HTTP %d: %s", resp.StatusCode, apiErrorDetail(body))
+			if resp.StatusCode >= 500 {
+				lastErr = err
+				continue
+			}
+			return nil, err
+		}
+		return body, nil
+	}
+	if lastErr == nil {
+		lastErr = errors.New("GitHub request failed")
+	}
+	return nil, lastErr
+}
+
+func networkContextError(ctx context.Context, err error) error {
+	if ctx.Err() == nil && !errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	if ctx.Err() == context.Canceled {
+		return err
+	}
+	return errors.New("network request timed out; check the connection and retry")
 }
 
 func buildVersionList(releases []githubRelease) []VersionInfo {

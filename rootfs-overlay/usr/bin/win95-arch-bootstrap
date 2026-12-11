@@ -85,11 +85,11 @@ fetch() {
 	rm -f "$exitfile"
 	if command -v curl >/dev/null 2>&1; then
 		if [ "$mode" = "nocert" ]; then
-			(curl -k -fL -C - --connect-timeout 20 --speed-time 90 --speed-limit 512 \
+			(curl -k -fL -C - --retry 3 --retry-delay 2 --connect-timeout 20 --speed-time 90 --speed-limit 512 \
 				-o "$TARBALL" -w 'curl http=%{http_code} bytes=%{size_download}\n' \
 				"$url" 2>>"$LOG" >>"$LOG"; echo $? >"$exitfile") &
 		else
-			(curl -fL -C - --connect-timeout 20 --speed-time 90 --speed-limit 512 \
+			(curl -fL -C - --retry 3 --retry-delay 2 --connect-timeout 20 --speed-time 90 --speed-limit 512 \
 				-o "$TARBALL" -w 'curl http=%{http_code} bytes=%{size_download}\n' \
 				"$url" 2>>"$LOG" >>"$LOG"; echo $? >"$exitfile") &
 		fi

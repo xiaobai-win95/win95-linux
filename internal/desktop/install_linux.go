@@ -240,10 +240,13 @@ func installSystem(target diskInfo, progress func(installProgress)) (installResu
 
 	superUUID := strings.ToLower(table.Partitions[1].UniqueGUID)
 	result.rootUUID = superUUID
+	// v26.7 boot-time hardening: zero freed/allocated pages, no slab merging,
+	// shuffled page freelists and per-syscall kstack randomization.
 	entry := "title Windows 95 Linux 中文版\n" +
 		"linux /Image\n" +
 		"initrd /initrd\n" +
-		"options win95.super=PARTUUID=" + superUUID + " rootwait quiet loglevel=3 console=tty0 consoleblank=0 net.ifnames=0\n"
+		"options win95.super=PARTUUID=" + superUUID + " rootwait quiet loglevel=3 console=tty0 consoleblank=0 net.ifnames=0" +
+		" init_on_alloc=1 init_on_free=1 slab_nomerge page_alloc.shuffle=1 randomize_kstack_offset=on\n"
 	if err := os.WriteFile("/mnt/win95-esp/loader/entries/win95.conf", []byte(entry), 0o644); err != nil {
 		return result, err
 	}
@@ -294,7 +297,7 @@ func alignUp(v, a uint64) uint64 {
 func waitPartition(disk string, index int) (string, error) {
 	dev := gpt.PartitionDevice(disk, index)
 	base := filepath.Base(dev)
-	deadline := time.Now().Add(15 * time.Second)
+	deadline := time.Now().Add(60 * time.Second)
 	for {
 		if _, err := os.Stat(dev); err == nil {
 			return dev, nil

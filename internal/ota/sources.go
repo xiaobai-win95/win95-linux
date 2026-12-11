@@ -183,7 +183,7 @@ func FetchManifestAuto(ctx context.Context, urls []string, logf func(string)) (M
 	ch := make(chan result, len(urls))
 	for _, raw := range urls {
 		go func(u string) {
-			actx, acancel := context.WithTimeout(ctx, 12*time.Second)
+			actx, acancel := context.WithTimeout(ctx, 25*time.Second)
 			defer acancel()
 			m, err := FetchManifest(actx, u)
 			ch <- result{m: m, u: u, err: err}
@@ -265,7 +265,7 @@ func DownloadPackageAuto(ctx context.Context, urls []string, dest string, progre
 	if len(urls) == 0 {
 		return errors.New("没有可用的下载源")
 	}
-	ranked := rankSources(ctx, urls, 5*time.Second)
+	ranked := rankSources(ctx, urls, 10*time.Second)
 	var errs []string
 	for i, raw := range ranked {
 		if err := ctx.Err(); err != nil {

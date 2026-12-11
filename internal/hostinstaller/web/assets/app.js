@@ -222,6 +222,19 @@
       image_not_ready: 'err_image',
       image_invalid: 'err_image',
       image_sha_mismatch: 'err_image',
+      image_missing: 'err_image',
+      image_gpt_invalid: 'err_image',
+      sha_fetch_failed: 'err_download',
+      download_failed: 'err_download',
+      download_finalize_failed: 'err_download',
+      cache_cleanup_failed: 'err_download',
+      sha_mismatch: 'err_download',
+      size_mismatch: 'err_download',
+      disk_open_failed: 'err_disk',
+      write_failed: 'err_disk',
+      sync_failed: 'err_disk',
+      close_failed: 'err_disk',
+      unmount_failed: 'err_disk',
       operation_busy: 'err_busy',
       backup_space: 'err_backup_space',
       backup_same_disk: 'err_backup_same',
@@ -249,6 +262,14 @@
     if (map[err.code]) return t(map[err.code]);
     if (err.message) return err.message;
     return t('err_unknown');
+  }
+
+  const detailNoise = /context deadline exceeded|i\/o timeout|tls handshake timeout|client\.timeout|network is unreachable|no such host|connection (?:reset|refused)|download stalled for|download route timed out|network request timed out|all download routes failed/i;
+
+  function errorDetail(message, friendly) {
+    if (!message || message === friendly) return '';
+    if (detailNoise.test(message)) return '';
+    return message;
   }
 
   function blockReason(code) {
@@ -1167,7 +1188,8 @@
       el.failureView.hidden = false;
       el.failureIntro.textContent = t('failure_intro');
       const friendly = errorMessage({ code: op.errorCode, message: op.error });
-      el.failureDetail.textContent = friendly + (op.error && op.error !== friendly ? '\n' + op.error : '');
+      const detail = errorDetail(op.error, friendly);
+      el.failureDetail.textContent = friendly + (detail ? '\n' + detail : '');
       const stage = op.stage || '';
       const partial = ['write', 'readback', 'gpt', 'sync'].includes(stage) ||
         /write|partially|partially written/i.test(op.error || '');

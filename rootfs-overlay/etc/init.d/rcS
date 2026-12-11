@@ -8,8 +8,17 @@ mountpoint -q /sys || mount -t sysfs sysfs /sys
 mountpoint -q /dev || mount -t devtmpfs devtmpfs /dev
 mkdir -p /dev/pts /dev/shm
 mountpoint -q /dev/pts || mount -t devpts -o gid=5,mode=0620 devpts /dev/pts
-mountpoint -q /tmp || mount -t tmpfs -o mode=1777 tmpfs /tmp
-mountpoint -q /run || mount -t tmpfs -o mode=0755 tmpfs /run
+mountpoint -q /tmp || mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
+mountpoint -q /run || mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs /run
+
+# Kernel hardening (v26.7): unknown keys are skipped so a newer kernel boot
+# never blocks on sysctl mismatches.
+if command -v sysctl >/dev/null 2>&1; then
+	for f in /etc/sysctl.d/*.conf; do
+		[ -e "$f" ] || continue
+		sysctl -p "$f" >/dev/null 2>&1 || true
+	done
+fi
 
 # bootinit exposes the shared super partition as /dev/win95-super; the OTA
 # client and the inactive slot live on it.

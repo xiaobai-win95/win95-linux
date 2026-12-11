@@ -16,10 +16,10 @@ BIN="$ROOT/build/bin"
 OUT="$ROOT/out"
 ESP="$ROOT/build/esp-installer.img"
 IMAGE="$OUT/win95-installer-aarch64.img"
-VERSION="${VERSION:-26.6}"
+VERSION="${VERSION:-26.7}"
 BUILD_DATE="${BUILD_DATE:-$(date +%Y-%m-%d)}"
 OTA_NAME="win95-ota-${VERSION}-aarch64.tar.gz"
-OTA_NOTES="${OTA_NOTES:-Windows 95 Linux 26.6 系统更新：显示分辨率/刷新率/转向、中文拼音输入、原生 Markdown、AI 命令解释与 Agent Studio、万能压缩、磁盘管理、硬件传感器、抓包防火墙、系统快照、屏幕录制与音视频播放，以及微信 Wine/Arch 双路线安装。}"
+OTA_NOTES="${OTA_NOTES:-Windows 95 Linux 26.7 系统更新：Windows 11 沙盒（Wine 11 隔离环境）、微信 wine/musl/arch 三路线安装、磁盘管理读写修复、内核加固、互传文件页面仿宋像素字体，以及下载线路重试与超时修复。}"
 REPO_SLUG="${REPO_SLUG:-xiaobai-win95/win95-linux}"
 MEDIA_MANIFEST="$ROOT/assets/cache/media-apks.sha256"
 MEDIA_REPO="https://dl-cdn.alpinelinux.org/alpine/v3.24"
@@ -78,7 +78,7 @@ mkdir -p "$ROOTFS"/dev "$ROOTFS"/proc "$ROOTFS"/sys "$ROOTFS"/tmp "$ROOTFS"/run 
 mkdir -p "$ROOTFS/root/文档" "$ROOTFS/root/下载" "$ROOTFS/root/桌面" "$ROOTFS/root/图片" "$ROOTFS/root/录像"
 "$BIN/libdeps" -out "$ROOT/build/media-libcheck" -r "$ROOTFS" \
   "$ROOTFS/usr/bin/ffmpeg" "$ROOTFS/usr/bin/ffplay"
-chmod 0755 "$ROOTFS/etc/init.d/rcS" "$ROOTFS/etc/udhcpc.script" "$ROOTFS/usr/bin/startgui" "$ROOTFS/usr/bin/switch-to-xfce" "$ROOTFS/usr/bin/switch-to-win95" "$ROOTFS/usr/bin/win95-clipd" "$ROOTFS/usr/bin/win95-notify" "$ROOTFS/usr/bin/win95-xfce-app" "$ROOTFS/usr/bin/win95-x11-setup" "$ROOTFS/usr/bin/win95-download-watch" "$ROOTFS/usr/bin/win95-install-status" "$ROOTFS/usr/bin/win95-arch-bootstrap" "$ROOTFS/usr/bin/win95-arch-mounts" "$ROOTFS/usr/bin/win95-arch-umount" "$ROOTFS/usr/bin/win95-arch-repair" "$ROOTFS/usr/bin/pacman" "$ROOTFS/usr/bin/win95-arch-run" "$ROOTFS/usr/bin/win95-wechat" "$ROOTFS/usr/bin/win95-wechat-setup" "$ROOTFS/usr/bin/win95-wechat-run" "$ROOTFS/usr/bin/win95-wechat-install" "$ROOTFS/usr/bin/win95-wechat-wine-common" "$ROOTFS/usr/bin/win95-wechat-wine-setup" "$ROOTFS/usr/bin/win95-wechat-wine-run"
+chmod 0755 "$ROOTFS/etc/init.d/rcS" "$ROOTFS/etc/udhcpc.script" "$ROOTFS/usr/bin/startgui" "$ROOTFS/usr/bin/switch-to-xfce" "$ROOTFS/usr/bin/switch-to-win95" "$ROOTFS/usr/bin/win95-clipd" "$ROOTFS/usr/bin/win95-notify" "$ROOTFS/usr/bin/win95-xfce-app" "$ROOTFS/usr/bin/win95-x11-setup" "$ROOTFS/usr/bin/win95-download-watch" "$ROOTFS/usr/bin/win95-install-status" "$ROOTFS/usr/bin/win95-arch-bootstrap" "$ROOTFS/usr/bin/win95-arch-mounts" "$ROOTFS/usr/bin/win95-arch-umount" "$ROOTFS/usr/bin/win95-arch-repair" "$ROOTFS/usr/bin/pacman" "$ROOTFS/usr/bin/win95-arch-run" "$ROOTFS/usr/bin/win95-wechat" "$ROOTFS/usr/bin/win95-wechat-setup" "$ROOTFS/usr/bin/win95-wechat-run" "$ROOTFS/usr/bin/win95-wechat-install" "$ROOTFS/usr/bin/win95-wechat-wine-common" "$ROOTFS/usr/bin/win95-wechat-wine-setup" "$ROOTFS/usr/bin/win95-wechat-wine-run" "$ROOTFS/usr/bin/win95-win11-sandbox" "$ROOTFS/usr/bin/win95-wechat-musl-setup" "$ROOTFS/usr/bin/win95-wechat-musl-run"
 chmod 0755 "$ROOTFS/root/桌面/切换到 Win95 桌面.desktop" "$ROOTFS/root/桌面/alpine-install-xfce4.sh"
 chmod 0700 "$ROOTFS/root"
 printf 'VERSION=%s\nBUILD=%s\nSLOT_LAYOUT=super-v1\n' "$VERSION" "$BUILD_DATE" > "$ROOTFS/etc/win95-version"
@@ -214,7 +214,7 @@ for entry in "$STAGE/initrd-installer.img:安装器" "$STAGE/initrd-installed.im
 		esac
 	done
 done
-tar -tzf "$STAGE/rootfs.tar.gz" | grep -E '^\./(sbin/init|usr/bin/win95gui|usr/bin/ffmpeg|usr/bin/ffplay|usr/bin/startgui|usr/bin/switch-to-xfce|usr/bin/switch-to-win95|usr/bin/win95-clipd|usr/bin/win95-notify|usr/bin/win95-xfce-app|usr/bin/win95-x11-setup|usr/bin/win95-download-watch|usr/bin/win95-install-status|usr/bin/win95-office-setup|usr/bin/win95-arch-bootstrap|usr/bin/win95-arch-mounts|usr/bin/win95-arch-umount|usr/bin/win95-arch-repair|usr/bin/pacman|usr/bin/win95-arch-run|usr/bin/win95-wechat|usr/bin/win95-wechat-setup|usr/bin/win95-wechat-run|usr/bin/win95-wechat-install|usr/bin/win95-wechat-wine-common|usr/bin/win95-wechat-wine-setup|usr/bin/win95-wechat-wine-run|etc/inittab|etc/init\.d/rcS|etc/asound\.conf|etc/win95-version|root/\.config/autostart/win95-clipd\.desktop|root/\.config/autostart/win95-download-watch\.desktop|root/\.config/user-dirs\.dirs|root/桌面/切换到 Win95 桌面\.desktop|root/桌面/alpine-install-xfce4\.sh)$' | sort
+tar -tzf "$STAGE/rootfs.tar.gz" | grep -E '^\./(sbin/init|usr/bin/win95gui|usr/bin/ffmpeg|usr/bin/ffplay|usr/bin/startgui|usr/bin/switch-to-xfce|usr/bin/switch-to-win95|usr/bin/win95-clipd|usr/bin/win95-notify|usr/bin/win95-xfce-app|usr/bin/win95-x11-setup|usr/bin/win95-download-watch|usr/bin/win95-install-status|usr/bin/win95-office-setup|usr/bin/win95-arch-bootstrap|usr/bin/win95-arch-mounts|usr/bin/win95-arch-umount|usr/bin/win95-arch-repair|usr/bin/pacman|usr/bin/win95-arch-run|usr/bin/win95-wechat|usr/bin/win95-wechat-setup|usr/bin/win95-wechat-run|usr/bin/win95-wechat-install|usr/bin/win95-wechat-wine-common|usr/bin/win95-wechat-wine-setup|usr/bin/win95-wechat-wine-run|usr/bin/win95-win11-sandbox|usr/bin/win95-wechat-musl-setup|usr/bin/win95-wechat-musl-run|etc/inittab|etc/init\.d/rcS|etc/asound\.conf|etc/win95-version|root/\.config/autostart/win95-clipd\.desktop|root/\.config/autostart/win95-download-watch\.desktop|root/\.config/user-dirs\.dirs|root/桌面/切换到 Win95 桌面\.desktop|root/桌面/alpine-install-xfce4\.sh)$' | sort
 tar -tzf "$OUT/$OTA_NAME" | grep -qx 'manifest.json'
 tar -tzf "$OUT/$OTA_NAME" | grep -qx 'rootfs.tar.gz'
 grep -q "\"version\": \"$VERSION\"" "$OUT/latest.json"

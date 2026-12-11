@@ -11,25 +11,34 @@ import (
 
 func (d *Desktop) openWeChat() {
 	if _, err := os.Stat("/usr/bin/win95-wechat-install"); err != nil {
-		d.MessageBox("微信", "当前镜像缺少微信安装分流组件（需要 v26.6 或更新）。", IconError, []string{"确定"}, nil)
+		d.MessageBox("微信", "当前镜像缺少微信安装分流组件（需要 v26.7 或更新）。", IconError, []string{"确定"}, nil)
 		return
 	}
-	if _, err := os.Stat("/usr/bin/win95-wechat"); err != nil {
-		d.MessageBox("微信", "当前镜像缺少 Arch 微信启动组件（需要 v26.6 或更新）。", IconError, []string{"确定"}, nil)
-		return
+	for _, bin := range []string{
+		"/usr/bin/win95-wechat-wine-setup",
+		"/usr/bin/win95-wechat-musl-setup",
+		"/usr/bin/win95-wechat",
+	} {
+		if _, err := os.Stat(bin); err != nil {
+			d.MessageBox("微信", "当前镜像缺少微信组件 "+bin+"（需要 v26.7 或更新）。", IconError, []string{"确定"}, nil)
+			return
+		}
 	}
 	d.MessageBox("微信 WeChat",
-		"请选择微信安装方式。两种方式都会真实安装并启动，\n"+
+		"请选择微信安装方式。安装都会真实执行并启动，\n"+
 			"运行在 Win95 窗口内的 X11 嵌套代理中。\n\n"+
 			"· Wine 版：官方 Windows 4.2.1 x64，使用源码构建的 Box64\n"+
 			"  和独立 x86_64 Wine 11 子系统，首次约需 4GB 空间。\n"+
+			"· MUSL 实验版：官方 Linux ARM64 包通过 gcompat 直接运行在\n"+
+			"  Alpine（musl）上，无需 glibc 子系统，首次约需 1.5GB；\n"+
+			"  gcompat 无法覆盖全部 glibc 接口，启动失败时会如实报告。\n"+
 			"· Arch 原生版：官方 ARM64 微信与 Arch Linux ARM，\n"+
 			"  首次约需 5GB 空间。\n"+
-			"· 两者都装：依次安装两条独立路线，首次约需 9GB 空间；\n"+
+			"· 全部分流：依次安装三条独立路线，首次约需 10GB 空间；\n"+
 			"  任一路失败都不会报告总成功。\n\n"+
 			"安装期间桌面仍可使用。Windows 安装器需要操作时，\n"+
 			"请关闭进度窗口并在 X11 代理中完成安装。",
-		IconQuestion, []string{"Wine 版", "Arch 原生版", "两者都装", "取消"}, func(i int) {
+		IconQuestion, []string{"Wine 版", "MUSL 版", "Arch 原生版", "全部分流", "取消"}, func(i int) {
 			route, ok := wechatRouteForChoice(i)
 			if !ok {
 				return

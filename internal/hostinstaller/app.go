@@ -369,9 +369,9 @@ func (a *App) handleVersions(w http.ResponseWriter, r *http.Request) error {
 		a.versionsLoading = false
 		a.mu.Unlock()
 	}()
-	ctx, cancel := context.WithTimeout(a.context(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(a.context(), 75*time.Second)
 	defer cancel()
-	catalog, err := fetchVersions(ctx, a.client, a.opts.Repo)
+	catalog, err := fetchVersionsWithRetry(ctx, a.client, a.opts.Repo)
 	if err != nil {
 		if len(cached.Versions) > 0 {
 			cached.Error = ""

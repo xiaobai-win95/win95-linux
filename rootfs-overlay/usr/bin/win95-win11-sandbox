@@ -1,0 +1,186 @@
+#!/bin/sh
+# Windows 11 沙盒：在 Box64 + 独立 x86_64 Wine 11 之上提供一个隔离的
+# Windows 环境前缀和虚拟桌面。诚实说明：这是 Wine 兼容层，不是完整虚拟机，
+# 不支持 Windows 内核驱动，但多数 Win32/Win64 程序可以运行。
+#
+# usage: win95-win11-sandbox check|setup|desktop|run <exe>|reset
+
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+. /usr/bin/win95-wechat-wine-common
+
+# The sandbox keeps its own WINEPREFIX so installing or resetting it never
+# touches the WeChat prefix. /root is bind-mounted into the x86_64 Wine root,
+# so this path is identical on the host and inside the chroot.
+WINE_PREFIX=/root/.win11-sandbox
+WINE_PREFIX_MARKER=$WINE_PREFIX/.win95-prefix-ready
+SANDBOX_MARKER=$WINE_PREFIX/.win95-win11-sandbox
+DESKTOP_NAME=win11
+DESKTOP_SIZE=1024x768
+STATUS=/usr/bin/win95-install-status
+NOTIFY=/usr/bin/win95-notify
+BOOTSTRAP=/usr/bin/win95-wechat-wine-setup
+LOG=${WIN95_WIN11_SANDBOX_LOG:-/var/log/win95-win11-sandbox.log}
+
+mkdir -p /var/log "$WINE_ROOT/root" 2>/dev/null || true
+
+log() {
+	echo "$(date '+%F %T') $*" >>"$LOG" 2>/dev/null
+}
+
+status() {
+	[ -x "$STATUS" ] && "$STATUS" "$@" >/dev/null 2>&1
+}
+
+notify() {
+	[ -x "$NOTIFY" ] && "$NOTIFY" "$1" "$2" >/dev/null 2>&1
+}
+
+fail() {
+	wws_message=$1
+	log "FAILED: $wws_message"
+	status fail "$wws_message"
+	notify "Windows 11 沙盒" "$wws_message"
+	echo "win95-win11-sandbox: $wws_message" >&2
+	exit 1
+}
+
+die() {
+	log "refused: $1"
+	echo "win95-win11-sandbox: $1" >&2
+	exit 1
+}
+
+wine_guest_timeout() {
+	wgt_seconds=$1
+	wgt_exe=$2
+	shift 2
+	timeout "$wgt_seconds" /bin/sh -c '. /usr/bin/win95-wechat-wine-common; wine_guest_command "$@"' sh "$wgt_exe" "$@"
+}
+
+cleanup() {
+	wws_rc=$?
+	trap - EXIT INT TERM
+	if [ -n "$WINE_MOUNTED" ]; then
+		timeout 20 /bin/sh -c '. /usr/bin/win95-wechat-wine-common; wine_guest_command /usr/bin/wineserver -k' \
+			>/dev/null 2>&1 || true
+	fi
+	wine_umount_all
+	wine_lock_release
+	exit "$wws_rc"
+}
+
+require_runtime() {
+	box64_healthy || fail "Box64 $BOX64_TAG 缺失或校验失败，请先在沙盒窗口点击“安装运行时”"
+	wine_root_healthy || fail "x86_64 Wine 11 子系统缺失，请先在沙盒窗口点击“安装运行时”"
+}
+
+sandbox_ready() {
+	box64_healthy && wine_root_healthy && wine_prefix_healthy && [ -f "$SANDBOX_MARKER" ]
+}
+
+cmd_check() {
+	# ASCII key=value lines only; the desktop app composes the Chinese text.
+	if box64_healthy; then echo "box64=ok"; else echo "box64=missing"; fi
+	if wine_root_healthy; then echo "wine_root=ok"; else echo "wine_root=missing"; fi
+	if wine_prefix_healthy && [ -f "$SANDBOX_MARKER" ]; then echo "prefix=ok"; else echo "prefix=missing"; fi
+	size=$(du -sm "$WINE_PREFIX" 2>/dev/null | awk '{print $1}')
+	echo "size_mb=${size:-0}"
+	exit 0
+}
+
+cmd_setup() {
+	[ "$(id -u)" = 0 ] || fail "必须以 root 运行"
+	[ "$(uname -m)" = aarch64 ] || fail "Windows 11 沙盒需要 ARM64（Box64）主机"
+	[ -x "$BOOTSTRAP" ] || fail "缺少运行时安装组件 win95-wechat-wine-setup"
+
+	if box64_healthy && wine_root_healthy && wine_prefix_healthy && [ -f "$SANDBOX_MARKER" ]; then
+		echo "sandbox already ready"
+		status done "Windows 11 沙盒已就绪"
+		exit 0
+	fi
+
+	trap cleanup EXIT INT TERM
+	WIN95_INSTALL_JOB=${WIN95_INSTALL_JOB:-win11-sandbox}
+	export WIN95_INSTALL_JOB
+	WIN95_INSTALL_PID=$$
+	export WIN95_INSTALL_PID
+
+	if ! box64_healthy || ! wine_root_healthy; then
+		status begin "Windows 11 沙盒" "正在安装 Box64 与 x86_64 Wine 11 运行时…"
+		log "bootstrapping Box64 and the x86_64 Wine root"
+		"$BOOTSTRAP" --bootstrap || fail "Box64/Wine 11 运行时安装失败，详见 $LOG 与 /var/log/win95-wechat-wine-setup.log"
+	fi
+	require_runtime
+
+	wine_lock_acquire || fail "另一个微信或沙盒任务正在运行，请稍后再试"
+	if ! wine_prefix_healthy || [ ! -f "$SANDBOX_MARKER" ]; then
+		status set 55 "正在初始化 Windows 11 沙盒前缀…"
+		log "creating isolated prefix $WINE_PREFIX"
+		rm -rf "$WINE_PREFIX"
+		mkdir -p "$WINE_PREFIX" || fail "无法创建沙盒前缀目录"
+		wine_mount_all || fail "x86_64 Wine chroot 挂载失败"
+		if ! wine_guest_timeout 300 /usr/bin/wineboot --init >>"$LOG" 2>&1; then
+			fail "wineboot 初始化沙盒前缀失败，详见 $LOG"
+		fi
+		wine_guest_timeout 90 /usr/bin/wineserver -w >>"$LOG" 2>&1 || true
+		wine_prefix_healthy || fail "沙盒前缀缺少 x64 系统 DLL，详见 $LOG"
+		printf 'arch=win64\nwine=11\n' >"$WINE_PREFIX_MARKER"
+		{
+			printf 'sandbox=win11\n'
+			printf 'wine=11\n'
+			printf 'arch=x64\n'
+			printf 'created=%s\n' "$(date '+%F %T')"
+		} >"$SANDBOX_MARKER"
+	fi
+	log "sandbox prefix is ready"
+	status done "Windows 11 沙盒已就绪，正在打开沙盒桌面…"
+	notify "Windows 11 沙盒" "隔离前缀已就绪，正在打开沙盒桌面。"
+	exit 0
+}
+
+cmd_desktop() {
+	sandbox_ready || die "沙盒尚未初始化，请先在沙盒窗口点击“安装运行时”"
+	trap cleanup EXIT INT TERM
+	wine_lock_acquire || die "另一个微信或沙盒任务正在运行，请稍后再试"
+	wine_mount_all || fail "x86_64 Wine chroot 挂载失败"
+	log "launching sandbox desktop $DESKTOP_NAME,$DESKTOP_SIZE"
+	wine_guest explorer "/desktop=$DESKTOP_NAME,$DESKTOP_SIZE" >>"$LOG" 2>&1
+}
+
+cmd_run() {
+	wws_exe=$1
+	[ -n "$wws_exe" ] || die "用法：win95-win11-sandbox run <Windows 程序.exe>"
+	[ -f "$wws_exe" ] || die "找不到程序：$wws_exe"
+	sandbox_ready || die "沙盒尚未初始化，请先在沙盒窗口点击“安装运行时”"
+	trap cleanup EXIT INT TERM
+	wine_lock_acquire || die "另一个微信或沙盒任务正在运行，请稍后再试"
+	wine_mount_all || fail "x86_64 Wine chroot 挂载失败"
+	log "running $wws_exe inside the sandbox prefix"
+	wine_guest "$wws_exe" >>"$LOG" 2>&1
+}
+
+cmd_reset() {
+	[ "$WINE_PREFIX" = /root/.win11-sandbox ] || fail "拒绝操作意外的沙盒路径"
+	log "resetting sandbox prefix $WINE_PREFIX"
+	if box64_healthy && wine_root_healthy; then
+		wine_mount_all >/dev/null 2>&1 || true
+		timeout 20 /bin/sh -c '. /usr/bin/win95-wechat-wine-common; wine_guest_command /usr/bin/wineserver -k' \
+			>/dev/null 2>&1 || true
+		wine_umount_all
+	fi
+	rm -rf "$WINE_PREFIX" || fail "无法删除沙盒前缀"
+	echo "sandbox reset complete"
+}
+
+case "${1:-}" in
+check) cmd_check ;;
+setup) cmd_setup ;;
+desktop) cmd_desktop ;;
+run) shift; cmd_run "${1:-}" ;;
+reset) cmd_reset ;;
+*)
+	echo "usage: win95-win11-sandbox check|setup|desktop|run <exe>|reset" >&2
+	exit 2
+	;;
+esac

@@ -19,13 +19,19 @@ INSTALLER_MD5=41941cba8eef9317c64aee71b89d4516
 BUILD_ROOT=/var/tmp/win95-box64-$BOX64_COMMIT
 BUILD_DEPS=0
 CHECK_ONLY=0
+BOOTSTRAP_ONLY=0
+NOTIFY_TITLE="微信 Wine 版"
 
 case "${1:-}" in
 --check) CHECK_ONLY=1 ;;
+--bootstrap) BOOTSTRAP_ONLY=1 ;;
 '') ;;
-*) echo "usage: win95-wechat-wine-setup [--check]" >&2; exit 2 ;;
+*) echo "usage: win95-wechat-wine-setup [--check|--bootstrap]" >&2; exit 2 ;;
 esac
-[ "$#" -le 1 ] || { echo "usage: win95-wechat-wine-setup [--check]" >&2; exit 2; }
+[ "$#" -le 1 ] || { echo "usage: win95-wechat-wine-setup [--check|--bootstrap]" >&2; exit 2; }
+if [ "$BOOTSTRAP_ONLY" = 1 ]; then
+	NOTIFY_TITLE="Windows 11 沙盒"
+fi
 
 mkdir -p /var/log /run "$CACHE" /usr/local/share/win95 2>/dev/null || true
 
@@ -45,7 +51,7 @@ fail() {
 	wsw_message=$1
 	log "FAILED: $wsw_message"
 	status fail "$wsw_message"
-	notify "微信 Wine 版" "$wsw_message"
+	notify "$NOTIFY_TITLE" "$wsw_message"
 	echo "win95-wechat-wine-setup: $wsw_message" >&2
 	exit 1
 }
@@ -79,7 +85,13 @@ fi
 [ -x /sbin/apk ] || { echo "win95-wechat-wine-setup: Alpine apk is required" >&2; exit 1; }
 : >"$LOG" 2>/dev/null || true
 trap cleanup EXIT INT TERM
-if box64_healthy && wine_root_healthy && wine_prefix_healthy && wechat_healthy && \
+if [ "$BOOTSTRAP_ONLY" = 1 ]; then
+	if box64_healthy && wine_root_healthy && ! apk info -e .win95-box64-build >/dev/null 2>&1; then
+		status begin "Windows 11 沙盒运行时" "正在检查已安装的 Box64 与 x86_64 Wine…"
+		status done "Windows 11 沙盒运行时已就绪"
+		exit 0
+	fi
+elif box64_healthy && wine_root_healthy && wine_prefix_healthy && wechat_healthy && \
 	! apk info -e .win95-box64-build >/dev/null 2>&1; then
 	status begin "微信 Wine 版安装" "正在检查已安装的 Box64、Wine 与微信…"
 	status done "Wine 版微信已安装，健康检查通过"
@@ -90,14 +102,22 @@ wine_lock_acquire || fail "另一个微信 Wine 安装或启动任务正在运�
 WIN95_INSTALL_JOB=${WIN95_INSTALL_JOB:-wechat-wine}
 WIN95_INSTALL_PID=$$
 export WIN95_INSTALL_JOB WIN95_INSTALL_PID
-status begin "微信 Wine 版安装" "正在检查磁盘与 ARM64 环境…"
+if [ "$BOOTSTRAP_ONLY" = 1 ]; then
+	status begin "Windows 11 沙盒运行时" "正在检查磁盘与 ARM64 环境…"
+else
+	status begin "微信 Wine 版安装" "正在检查磁盘与 ARM64 环境…"
+fi
 if apk info -e .win95-box64-build >/dev/null 2>&1; then
 	log "removing stale Box64 build dependency group"
 	apk del .win95-box64-build >>"$LOG" 2>&1 || fail "上次中断遗留的 Box64 编译依赖无法清理"
 fi
 
 avail=$(df -Pk /opt 2>/dev/null | awk 'NR==2 {print $4}')
-if [ -z "$avail" ] || [ "$avail" -lt 4500000 ]; then
+if [ "$BOOTSTRAP_ONLY" = 1 ]; then
+	if [ -z "$avail" ] || [ "$avail" -lt 3000000 ]; then
+		fail "磁盘空间不足：Windows 11 沙盒运行时至少需要 3GB 可用空间"
+	fi
+elif [ -z "$avail" ] || [ "$avail" -lt 4500000 ]; then
 	fail "磁盘空间不足：Wine 版首次安装至少需要 4.5GB 可用空间"
 fi
 
@@ -324,6 +344,19 @@ install_wechat() {
 
 install_box64
 install_x64_wine
+
+if [ "$BOOTSTRAP_ONLY" = 1 ]; then
+	box64_healthy || fail "Box64 最终健康检查失败"
+	wine_root_healthy || fail "x86_64 Wine 最终健康检查失败"
+	if apk info -e .win95-box64-build >/dev/null 2>&1; then
+		fail "临时 Box64 编译依赖仍未清理"
+	fi
+	log "Box64/Wine runtime health checks passed (bootstrap)"
+	status done "Windows 11 沙盒运行时已就绪"
+	notify "$NOTIFY_TITLE" "Box64 与 x86_64 Wine 11 运行时安装完成。"
+	exit 0
+fi
+
 install_wechat
 
 box64_healthy || fail "Box64 最终健康检查失败"

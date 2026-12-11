@@ -95,9 +95,9 @@ func (a *App) handleDownload(w http.ResponseWriter, r *http.Request) error {
 	a.mu.Unlock()
 	version, ok := versionByTag(catalog, tag)
 	if !ok {
-		ctx, cancel := context.WithTimeout(a.context(), 20*time.Second)
+		ctx, cancel := context.WithTimeout(a.context(), 75*time.Second)
 		defer cancel()
-		fresh, err := fetchVersions(ctx, a.client, a.opts.Repo)
+		fresh, err := fetchVersionsWithRetry(ctx, a.client, a.opts.Repo)
 		if err != nil {
 			return newAPIError(http.StatusBadGateway, "versions_failed", "%v", err)
 		}
@@ -170,9 +170,9 @@ func (a *App) runDownload(ctx context.Context, opID string, version VersionInfo)
 		return
 	}
 	stage("resolving", "op_resolving", 1, 0, 0)
-	shaCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	expected, err := fetchImageSHA(shaCtx, a.client, version.ImageSHA)
-	cancel()
+	// Every mirror route gets its own timeout inside fetchImageSHA; capping the
+	// whole lookup here used to abort multi-route retries with a deadline error.
+	expected, err := fetchImageSHA(ctx, a.client, version.ImageSHA)
 	if err != nil {
 		fail("sha_fetch_failed", err)
 		return

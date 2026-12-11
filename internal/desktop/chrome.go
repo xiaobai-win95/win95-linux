@@ -626,7 +626,7 @@ func (d *Desktop) subEntry(id string) *startEntry {
 
 func (d *Desktop) showAbout() {
 	d.MessageBox("关于 Windows 95 Linux",
-		"Windows 95 Linux 中文版\n版本 26.5 · ARM64 / UEFI\n\n"+
+		"Windows 95 Linux 中文版\n版本 26.7 · ARM64 / UEFI\n\n"+
 			"经典 Win95 外壳：桌面图标与开始菜单、收件箱、我的公文包、游戏、\n"+
 			"在线服务、AOL/MSN 离线拨号演示、Netscape Navigator 4.8 安装向导。\n"+
 			"极速全盘搜索与聚光灯（Ctrl+Space）、极客系统监视器、\n"+
@@ -721,6 +721,7 @@ func (d *Desktop) programEntries() []startEntry {
 		{id: "ai", label: "AI 助手（命令 / 赛博义体）", icon: ui.IcoAI, enabled: true, action: func() { d.openAI(0) }},
 		{id: "agent", label: "Agent Studio（智能体工作台）", icon: ui.IcoAI, enabled: true, action: func() { d.openAgentStudio() }},
 		{id: "wine", label: "Wine 兼容层（Windows 程序）", icon: ui.IcoWine, enabled: true, action: func() { d.openWine() }},
+		{id: "win11sandbox", label: "Windows 11 沙盒（Wine 11 隔离环境）", icon: ui.IcoWine, enabled: true, action: func() { d.openWin11Sandbox() }},
 		{sep: true},
 		{id: "notepad", label: d.tr("记事本"), icon: ui.IcoNotepad, enabled: true, action: func() { d.openNotepad("") }},
 		{id: "calc", label: d.tr("计算器"), icon: ui.IcoCalc, enabled: true, action: func() { d.openCalc() }},

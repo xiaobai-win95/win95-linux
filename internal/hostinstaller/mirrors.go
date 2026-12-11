@@ -101,6 +101,12 @@ func downloadOnce(ctx context.Context, client *http.Client, rawURL, dest string,
 	defer f.Close()
 	resp, err := client.Do(req)
 	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if attemptCtx.Err() != nil {
+			return fmt.Errorf("download stalled for %s", downloadStallLimit)
+		}
 		return err
 	}
 	defer resp.Body.Close()
@@ -200,7 +206,7 @@ func fetchBytesOnce(ctx context.Context, client *http.Client, rawURL string, max
 	req.Header.Set("User-Agent", "Windows95LinuxInstaller")
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, routeError(ctx, attemptCtx, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -208,10 +214,22 @@ func fetchBytesOnce(ctx context.Context, client *http.Client, rawURL string, max
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
 	if err != nil {
-		return nil, err
+		return nil, routeError(ctx, attemptCtx, err)
 	}
 	if int64(len(data)) > maxBytes {
 		return nil, errors.New("response is larger than expected")
 	}
 	return data, nil
+}
+
+// routeError replaces raw context deadline noise with a clear per-route
+// timeout message; the caller still decides whether to try the next mirror.
+func routeError(ctx, attemptCtx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if attemptCtx.Err() == context.DeadlineExceeded || errors.Is(err, context.DeadlineExceeded) {
+		return fmt.Errorf("this download route timed out after %s", smallFetchLimit)
+	}
+	return err
 }

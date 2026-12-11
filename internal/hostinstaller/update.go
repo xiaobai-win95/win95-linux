@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -44,22 +43,9 @@ func (a *App) latestInstallerUpdate(ctx context.Context) (UpdateInfo, error) {
 		return info, fmt.Errorf("invalid repository")
 	}
 	u := fmt.Sprintf("%s/repos/%s/%s/releases?per_page=30", githubAPI, url.PathEscape(owner), url.PathEscape(name))
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	body, err := githubGetJSON(ctx, a.client, u, 4<<20)
 	if err != nil {
 		return info, err
-	}
-	setGitHubHeaders(req)
-	resp, err := a.client.Do(req)
-	if err != nil {
-		return info, err
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-	if err != nil {
-		return info, err
-	}
-	if resp.StatusCode != http.StatusOK {
-		return info, fmt.Errorf("GitHub releases returned HTTP %d: %s", resp.StatusCode, apiErrorDetail(body))
 	}
 	var releases []githubUpdateRelease
 	if err := json.Unmarshal(body, &releases); err != nil {
@@ -185,7 +171,7 @@ func compareVersion(a, b []int) int {
 }
 
 func (a *App) handleUpdateCheck(w http.ResponseWriter, r *http.Request) error {
-	ctx, cancel := context.WithTimeout(a.context(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(a.context(), 75*time.Second)
 	defer cancel()
 	info, err := a.latestInstallerUpdate(ctx)
 	if err != nil {
@@ -211,7 +197,7 @@ func (a *App) handleUpdateApply(w http.ResponseWriter, r *http.Request) error {
 	if busy {
 		return newAPIError(409, "operation_busy", "finish the current installer operation before updating")
 	}
-	ctx, cancel := context.WithTimeout(a.context(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(a.context(), 40*time.Minute)
 	defer cancel()
 	info, err := a.latestInstallerUpdate(ctx)
 	if err != nil {

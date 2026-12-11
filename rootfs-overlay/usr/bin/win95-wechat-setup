@@ -71,7 +71,7 @@ fetch() {
 	exitfile="$CACHE/win95-wechat-fetch.exit"
 	rm -f "$exitfile"
 	if command -v curl >/dev/null 2>&1; then
-		(curl -fL -C - --connect-timeout 20 --speed-time 90 --speed-limit 512 \
+		(curl -fL -C - --retry 3 --retry-delay 2 --connect-timeout 20 --speed-time 90 --speed-limit 512 \
 			-o "$DEB" -w 'curl http=%{http_code} bytes=%{size_download}\n' \
 			"$url" 2>>"$LOG" >>"$LOG"; echo $? >"$exitfile") &
 		pid=$!

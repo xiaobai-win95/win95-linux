@@ -17,9 +17,10 @@ func TestWeChatRouteChoice(t *testing.T) {
 		ok     bool
 	}{
 		{0, wechatRouteWine, true},
-		{1, wechatRouteArch, true},
-		{2, wechatRouteBoth, true},
-		{3, "", false},
+		{1, wechatRouteMusl, true},
+		{2, wechatRouteArch, true},
+		{3, wechatRouteAll, true},
+		{4, "", false},
 		{-1, "", false},
 	}
 	for _, tc := range cases {
@@ -31,8 +32,8 @@ func TestWeChatRouteChoice(t *testing.T) {
 }
 
 func TestWeChatRoutesRemainIndependent(t *testing.T) {
-	if got, want := wechatRoutes(wechatRouteBoth), []string{wechatRouteWine, wechatRouteArch}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("both routes = %v, want %v", got, want)
+	if got, want := wechatRoutes(wechatRouteAll), []string{wechatRouteWine, wechatRouteMusl, wechatRouteArch}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("all routes = %v, want %v", got, want)
 	}
 	if got := wechatRoutes("invalid"); got != nil {
 		t.Fatalf("invalid route produced %v", got)
@@ -67,6 +68,8 @@ func TestWeChatScriptsPassShellSyntax(t *testing.T) {
 		"win95-wechat-wine-common",
 		"win95-wechat-wine-setup",
 		"win95-wechat-wine-run",
+		"win95-wechat-musl-setup",
+		"win95-wechat-musl-run",
 	} {
 		path := wechatScriptPath(t, name)
 		if name != "win95-wechat-wine-common" {
@@ -137,6 +140,7 @@ func TestWeChatAggregateOwnsOnlyFinalStatus(t *testing.T) {
 		"status fail \"$FAILURES\"",
 		"status done \"$wci_done\"",
 		"launch_route wine",
+		"launch_route musl",
 		"launch_route arch",
 	} {
 		if !strings.Contains(install, want) {
@@ -152,7 +156,7 @@ func TestWeChatDialogOffersThreeRealRoutes(t *testing.T) {
 	}
 	source := string(data)
 	for _, want := range []string{
-		`[]string{"Wine 版", "Arch 原生版", "两者都装", "取消"}`,
+		`[]string{"Wine 版", "MUSL 版", "Arch 原生版", "全部分流", "取消"}`,
 		`d.openX11ProxyArgs("/usr/bin/win95-wechat-install", []string{route})`,
 	} {
 		if !strings.Contains(source, want) {

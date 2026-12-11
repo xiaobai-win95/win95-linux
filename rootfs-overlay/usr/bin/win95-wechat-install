@@ -1,6 +1,6 @@
 #!/bin/sh
-# Aggregate the independent Wine and Arch WeChat installation routes.
-# Usage: win95-wechat-install wine|arch|both
+# Aggregate the independent Wine, MUSL (gcompat) and Arch WeChat routes.
+# Usage: win95-wechat-install wine|musl|arch|both|all
 # Child installers publish to private status files; only this process publishes
 # the aggregate /run/win95-install.status, so a child "done" can never make a
 # partially successful "both" installation look complete.
@@ -22,17 +22,19 @@ RUN_ID=$(date +%s)-$$
 ROUTE_ERROR=
 FAILURES=
 WINE_OK=0
+MUSL_OK=0
 ARCH_OK=0
 WINE_LAUNCHED=0
+MUSL_LAUNCHED=0
 ARCH_LAUNCHED=0
 
 case "$ROUTE" in
-wine | arch | both) ;;
-*) echo "usage: win95-wechat-install wine|arch|both" >&2; exit 2 ;;
+wine | musl | arch | both | all) ;;
+*) echo "usage: win95-wechat-install wine|musl|arch|both|all" >&2; exit 2 ;;
 esac
-[ "$#" -eq 1 ] || { echo "usage: win95-wechat-install wine|arch|both" >&2; exit 2; }
+[ "$#" -eq 1 ] || { echo "usage: win95-wechat-install wine|musl|arch|both|all" >&2; exit 2; }
 [ "$(id -u)" = 0 ] || { echo "win95-wechat-install: must run as root" >&2; exit 1; }
-for wci_bin in "$STATUS_BIN" /usr/bin/win95-wechat-wine-setup /usr/bin/win95-wechat-wine-run /usr/bin/win95-wechat-setup /usr/bin/win95-wechat-run; do
+for wci_bin in "$STATUS_BIN" /usr/bin/win95-wechat-wine-setup /usr/bin/win95-wechat-wine-run /usr/bin/win95-wechat-musl-setup /usr/bin/win95-wechat-musl-run /usr/bin/win95-wechat-setup /usr/bin/win95-wechat-run; do
 	[ -x "$wci_bin" ] || { echo "win95-wechat-install: missing $wci_bin" >&2; exit 1; }
 done
 
@@ -85,8 +87,10 @@ status begin "微信安装" "正在检查路线与磁盘空间…"
 avail=$(df -Pk /opt 2>/dev/null | awk 'NR==2 {print $4}')
 case "$ROUTE" in
 wine) required=4500000 ;;
+musl) required=2000000 ;;
 arch) required=5000000 ;;
 both) required=9000000 ;;
+all) required=11000000 ;;
 esac
 if [ -z "$avail" ] || [ "$avail" -lt "$required" ]; then
 	fail "磁盘空间不足：所选路线至少需要 $((required / 1048576))GB 可用空间"
@@ -197,16 +201,34 @@ launch_route() {
 	return 1
 }
 
-if [ "$ROUTE" = wine ] || [ "$ROUTE" = both ]; then
-	if [ "$ROUTE" = both ]; then wci_start=5; wci_end=52; else wci_start=5; wci_end=94; fi
+if [ "$ROUTE" = wine ] || [ "$ROUTE" = both ] || [ "$ROUTE" = all ]; then
+	case "$ROUTE" in
+	both) wci_start=5; wci_end=52 ;;
+	all) wci_start=5; wci_end=31 ;;
+	*) wci_start=5; wci_end=94 ;;
+	esac
 	if run_route wine "Wine 版" "$wci_start" "$wci_end" /usr/bin/win95-wechat-wine-setup; then
 		WINE_OK=1
 	else
 		FAILURES="$FAILURES$ROUTE_ERROR；"
 	fi
 fi
-if [ "$ROUTE" = arch ] || [ "$ROUTE" = both ]; then
-	if [ "$ROUTE" = both ]; then wci_start=56; wci_end=94; else wci_start=5; wci_end=94; fi
+if [ "$ROUTE" = musl ] || [ "$ROUTE" = all ]; then
+	if [ "$ROUTE" = all ]; then wci_start=34; wci_end=62; else wci_start=5; wci_end=94; fi
+	if run_route musl "MUSL 实验版" "$wci_start" "$wci_end" /usr/bin/win95-wechat-musl-setup; then
+		MUSL_OK=1
+	else
+		FAILURES="$FAILURES$ROUTE_ERROR；"
+	fi
+fi
+if [ "$ROUTE" = arch ] || [ "$ROUTE" = both ] || [ "$ROUTE" = all ]; then
+	if [ "$ROUTE" = both ]; then
+		wci_start=56; wci_end=94
+	elif [ "$ROUTE" = all ]; then
+		wci_start=65; wci_end=94
+	else
+		wci_start=5; wci_end=94
+	fi
 	if run_route arch "Arch 原生版" "$wci_start" "$wci_end" /usr/bin/win95-wechat-setup; then
 		ARCH_OK=1
 	else
@@ -217,6 +239,13 @@ fi
 if [ "$WINE_OK" = 1 ]; then
 	if launch_route wine "Wine 版" /var/log/win95-wechat-wine-run.log /usr/bin/win95-wechat-wine-run; then
 		WINE_LAUNCHED=1
+	else
+		FAILURES="$FAILURES$ROUTE_ERROR；"
+	fi
+fi
+if [ "$MUSL_OK" = 1 ]; then
+	if launch_route musl "MUSL 实验版" /var/log/win95-wechat-musl-run.log /usr/bin/win95-wechat-musl-run; then
+		MUSL_LAUNCHED=1
 	else
 		FAILURES="$FAILURES$ROUTE_ERROR；"
 	fi
@@ -241,8 +270,10 @@ fi
 
 case "$ROUTE" in
 wine) wci_done="Wine 版微信已安装并启动" ;;
+musl) wci_done="MUSL 实验版微信已安装并启动（gcompat）" ;;
 arch) wci_done="Arch 原生版微信已安装并启动" ;;
 both) wci_done="Wine 版与 Arch 原生版微信均已安装并启动" ;;
+all) wci_done="Wine 版、MUSL 实验版与 Arch 原生版微信均已安装并启动" ;;
 esac
 status done "$wci_done"
 notify "微信安装" "$wci_done"

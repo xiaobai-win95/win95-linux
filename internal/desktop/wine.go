@@ -127,7 +127,7 @@ func (a *WineApp) startInstall(d *Desktop) {
 	a.log = "$ apk add --no-cache wine\n"
 	d.Invalidate()
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, "/sbin/apk", "add", "--no-cache", "wine")
 		cmd.Env = []string{

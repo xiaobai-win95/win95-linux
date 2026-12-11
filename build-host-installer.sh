@@ -10,9 +10,10 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 
 GO="$ROOT/.toolchain/go/bin/go"
-VERSION="${VERSION:-1.0}"
+VERSION="${VERSION:-1.1}"
 REPO_SLUG="${REPO_SLUG:-xiaobai-win95/win95-linux}"
 TAG="${TAG:-v$VERSION}"
+INSTALL_TO_APPLICATIONS="${INSTALL_TO_APPLICATIONS:-1}"
 BUILD_DATE="${BUILD_DATE:-$(date +%Y-%m-%d)}"
 BUNDLE_ID="com.xiaobaiwin95.win95linux.installer"
 APP_NAME="Install Windows95 Linux"
@@ -118,7 +119,7 @@ asset_json() {
 	printf '  "format": 1,\n'
 	printf '  "version": "%s",\n' "$VERSION"
 	printf '  "released": "%s",\n' "$BUILD_DATE"
-	printf '  "notes": "Install-v%s：把 Windows 95 Linux 安装盘写入 U 盘或移动硬盘（不会安装到本机），支持 GitHub 版本目录、校验下载、安全写盘与自动更新。",\n' "$VERSION"
+	printf '  "notes": "Install-v%s：把 Windows 95 Linux 安装盘写入 U 盘或移动硬盘（不会安装到本机），支持 GitHub 版本目录、校验下载、安全写盘与自动更新；v1.1 修复下载与安装超时、增强镜像线路回退与错误提示。",\n' "$VERSION"
 	printf '  "assets": {\n'
 	asset_json "macos-universal" "$MAC_ZIP"; printf ',\n'
 	asset_json "windows-amd64" "win95-installer-windows-amd64.exe"; printf ',\n'
@@ -136,8 +137,8 @@ ditto "$APP" "$DELIVERY/$BUNDLE"
 cp "$REL/win95-installer-windows-amd64.exe" "$REL/win95-installer-windows-arm64.exe" \
 	"$REL/win95-installer-linux-amd64" "$REL/win95-installer-linux-arm64" "$DELIVERY/Other Platforms/"
 cp "$REL/SHA256SUMS" "$DELIVERY/Other Platforms/SHA256SUMS.txt"
-cat > "$DELIVERY/安装说明.txt" <<'EOF'
-Windows95 Linux 安装盘制作程序 (Install-v1.0)
+cat > "$DELIVERY/安装说明.txt" <<EOF
+Windows95 Linux 安装盘制作程序 (Install-v$VERSION)
 ==============================================
 
 这个程序制作的是“安装盘”，不是把 Windows 95 Linux 安装到本机：
@@ -172,18 +173,25 @@ Linux（x86_64 / aarch64，glibc 与 musl 均可）
 EOF
 
 APP_DEST="/Applications/$BUNDLE"
-if [ -d "$APP_DEST" ]; then
-	existing_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_DEST/Contents/Info.plist" 2>/dev/null || true)"
-	if [ "$existing_id" != "$BUNDLE_ID" ]; then
-		echo "refusing to replace $APP_DEST: unexpected bundle id '$existing_id'" >&2
-		exit 1
+if [ "$INSTALL_TO_APPLICATIONS" = "1" ]; then
+	if [ -d "$APP_DEST" ]; then
+		existing_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_DEST/Contents/Info.plist" 2>/dev/null || true)"
+		if [ "$existing_id" != "$BUNDLE_ID" ]; then
+			echo "refusing to replace $APP_DEST: unexpected bundle id '$existing_id'" >&2
+			exit 1
+		fi
+		rm -rf "$APP_DEST"
 	fi
-	rm -rf "$APP_DEST"
+	ditto "$APP" "$APP_DEST"
+else
+	echo "INSTALL_TO_APPLICATIONS=0: keeping the existing app in /Applications (OTA test mode)"
 fi
-ditto "$APP" "$APP_DEST"
 
 echo
 echo "Installer $VERSION is ready:"
-echo "  app:      $APP_DEST"
+if [ "$INSTALL_TO_APPLICATIONS" = "1" ]; then
+	echo "  app:      $APP_DEST"
+fi
+echo "  bundle:   $APP"
 echo "  folder:   $DELIVERY"
 echo "  release:  $REL (upload to GitHub Release $TAG)"

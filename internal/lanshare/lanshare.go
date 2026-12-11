@@ -4,6 +4,7 @@ package lanshare
 
 import (
 	"crypto/sha1"
+	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -23,6 +24,9 @@ import (
 	"sync/atomic"
 	"time"
 )
+
+//go:embed assets/*
+var assetFS embed.FS
 
 const (
 	defaultPort = 8765
@@ -135,6 +139,7 @@ func (s *Server) Start() error {
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.handleIndex)
+	mux.HandleFunc("/assets/", s.handleAsset)
 	mux.HandleFunc("/upload", s.handleUpload)
 	mux.HandleFunc("/d/", s.handleDownload)
 	mux.HandleFunc("/s/", s.handleToken)
@@ -290,29 +295,37 @@ var indexTmpl = template.Must(template.New("index").Funcs(template.FuncMap{
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Windows 95 Linux · 局域网快传</title>
 <style>
+@font-face { font-family: "Win95PixelLatin"; src: url("/assets/pixel-latin.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Win95PixelSC"; src: url("/assets/pixel-sc.woff2") format("woff2"); font-display: swap; }
+:root {
+  --fangsong: "FangSong", "STFangsong", "仿宋", "FangSong_GB2312", "Songti SC", serif;
+  --kaiti: "KaiTi", "STKaiti", "楷体", "Kaiti SC", "Songti SC", serif;
+  --simsun: "SimSun", "STSong", "宋体", "Songti SC", "Noto Serif CJK SC", serif;
+  --btn-font: "Win95PixelLatin", "Win95PixelSC", "MS Sans Serif", "Tahoma", sans-serif;
+}
 * { box-sizing: border-box; }
-body { margin: 0; background: #008080; font-family: "MS Sans Serif", "PingFang SC", "Microsoft YaHei", sans-serif; color: #000; }
+body { margin: 0; background: #008080; font-family: var(--simsun); font-size: 13px; color: #000; }
 .shell { max-width: 760px; margin: 0 auto; padding: 14px; }
-.title { background: linear-gradient(90deg, #000080, #1084d0); color: #fff; font-weight: bold; padding: 7px 10px; display: flex; align-items: center; gap: 8px; }
+.title { background: linear-gradient(90deg, #000080, #1084d0); color: #fff; font-weight: bold; padding: 7px 10px; display: flex; align-items: center; gap: 8px; font-family: var(--fangsong); letter-spacing: .2px; }
 .title .ico { width: 16px; height: 16px; background: #c0c0c0; border: 2px solid; border-color: #fff #404040 #404040 #fff; display: inline-block; }
 .win { background: #c0c0c0; border: 2px solid; border-color: #dfdfdf #404040 #404040 #dfdfdf; box-shadow: 2px 2px 0 #000; padding: 12px; margin-bottom: 14px; }
-h2 { font-size: 15px; margin: 0 0 8px; }
-.hint { font-size: 13px; color: #404040; line-height: 1.5; }
+h2 { font-family: var(--kaiti); font-size: 16px; margin: 0 0 8px; }
+.hint { font-family: var(--fangsong); font-size: 13px; color: #404040; line-height: 1.5; }
 .drop { border: 2px dashed #808080; background: #fff; padding: 22px 12px; text-align: center; margin: 10px 0; }
 .drop.hover { border-color: #000080; background: #e8e8ff; }
-input[type=file] { max-width: 100%; }
-button, .btn { font-family: inherit; font-size: 14px; background: #c0c0c0; border: 2px solid; border-color: #fff #404040 #404040 #fff; padding: 7px 18px; cursor: pointer; box-shadow: 1px 1px 0 #000; text-decoration: none; color: #000; display: inline-block; }
+input[type=file] { max-width: 100%; font-family: var(--fangsong); }
+button, .btn { font-family: var(--btn-font); font-size: 14px; background: #c0c0c0; border: 2px solid; border-color: #fff #404040 #404040 #fff; padding: 7px 18px; cursor: pointer; box-shadow: 1px 1px 0 #000; text-decoration: none; color: #000; display: inline-block; letter-spacing: .3px; }
 button:active { border-color: #404040 #fff #fff #404040; }
 .bar { height: 18px; background: #fff; border: 1px solid #808080; margin-top: 10px; display: none; }
 .bar > i { display: block; height: 100%; width: 0; background: #000080; }
 .list { width: 100%; border-collapse: collapse; background: #fff; margin-top: 8px; font-size: 13px; }
-.list th { background: #c0c0c0; text-align: left; padding: 4px 6px; border: 1px solid #808080; font-weight: normal; }
-.list td { padding: 6px; border-bottom: 1px solid #d0d0d0; word-break: break-all; }
+.list th { background: #c0c0c0; text-align: left; padding: 4px 6px; border: 1px solid #808080; font-weight: normal; font-family: var(--kaiti); }
+.list td { padding: 6px; border-bottom: 1px solid #d0d0d0; word-break: break-all; font-family: var(--fangsong); }
 .list tr:nth-child(even) td { background: #f4f4f4; }
 a { color: #000080; }
 .status { font-size: 13px; margin-top: 8px; min-height: 18px; color: #000080; }
 .foot { color: #d0ffff; font-size: 12px; text-align: center; padding: 4px 0 18px; }
-textarea { width: 100%; height: 54px; font-family: monospace; font-size: 12px; }
+textarea { width: 100%; height: 54px; font-family: var(--mono, monospace); font-size: 12px; }
 </style>
 </head>
 <body>
@@ -408,6 +421,34 @@ form.addEventListener('submit', e => {
 </script>
 </body>
 </html>`))
+
+// handleAsset serves the embedded Fusion Pixel woff2 fonts used by the buttons.
+func (s *Server) handleAsset(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	name := strings.TrimPrefix(r.URL.Path, "/assets/")
+	if name == "" || strings.ContainsAny(name, `/\`) {
+		http.NotFound(w, r)
+		return
+	}
+	data, err := assetFS.ReadFile("assets/" + name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".woff2":
+		w.Header().Set("Content-Type", "font/woff2")
+	case ".txt":
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	default:
+		w.Header().Set("Content-Type", "application/octet-stream")
+	}
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	_, _ = w.Write(data)
+}
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {

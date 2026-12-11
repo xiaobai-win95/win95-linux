@@ -3,6 +3,25 @@
 这是一个运行在 ARM64 / UEFI 虚拟机中的图形 Linux 系统。
 整个桌面直接绘制在 framebuffer 上，不需要 X11 或 Wayland。
 
+26.7 本次构建新增：Windows 11 沙盒、微信三路线与内核加固
+-------------------------------------------------------
+· Windows 11 沙盒：开始 → 程序 → Windows 11 沙盒。基于 Wine 11 的
+  隔离环境，拥有独立的 C: 盘（/root/.win11-sandbox/drive_c），可打开
+  文件与一键重置，与 Wine 兼容层互不影响。它是 Wine 兼容环境，可以运行
+  大量 Windows 程序，但不是完整的 Windows 虚拟机。
+· 微信安装路线：安装对话框提供 wine（Box64 + x86_64 Wine 11）、
+  musl（gcompat 兼容层，轻量）与 arch（Arch Linux ARM glibc 子系统）
+  三种方案，可任选其一或全部安装。
+· 磁盘管理读写修复：写入分区表后主动通知内核重扫，创建/删除/调整/
+  恢复分区后立即刷新设备节点；格式化遇到内核旧视图会自动重试，
+  减少“读写错误”与设备节点缺失。
+· 内核加固：启用 init_on_alloc/init_on_free、slab_nomerge、
+  page_alloc.shuffle、randomize_kstack_offset 等启动参数，并用
+  /etc/sysctl.d 限制 dmesg、kptr、ptrace、BPF 与网络重定向攻击面。
+· 与电脑互传文件页面：重新使用仿宋/楷体/宋体与像素按钮字体。
+· 网络修复：Host 安装器与系统更新、安装脚本增加线路重试与更宽松的
+  超时，减少 context deadline exceeded 一类报错。
+
 26.5 本次构建新增：经典 Win95 外壳、极速搜索与 AI 助手
 -------------------------------------------------------
 · 经典桌面与开始菜单：我的电脑、网上邻居、收件箱、Internet Explorer、

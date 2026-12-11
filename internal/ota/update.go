@@ -122,7 +122,7 @@ func DownloadFile(ctx context.Context, url, dest string, progress func(done, tot
 	case resp.StatusCode != http.StatusOK:
 		return fmt.Errorf("下载更新包失败: HTTP %d", resp.StatusCode)
 	}
-	idle := time.AfterFunc(45*time.Second, dlCancel)
+	idle := time.AfterFunc(90*time.Second, dlCancel)
 	defer idle.Stop()
 	total := int64(-1)
 	if resp.ContentLength >= 0 {
@@ -144,7 +144,7 @@ func DownloadFile(ctx context.Context, url, dest string, progress func(done, tot
 	for {
 		n, rerr := resp.Body.Read(buf)
 		if n > 0 {
-			idle.Reset(45 * time.Second)
+			idle.Reset(90 * time.Second)
 			if _, werr := f.Write(buf[:n]); werr != nil {
 				f.Close()
 				return werr
