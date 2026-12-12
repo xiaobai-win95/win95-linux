@@ -10,9 +10,9 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 
 GO="$ROOT/.toolchain/go/bin/go"
-VERSION="${VERSION:-1.1}"
+VERSION="${VERSION:-1.2}"
 REPO_SLUG="${REPO_SLUG:-xiaobai-win95/win95-linux}"
-TAG="${TAG:-v$VERSION}"
+TAG="${TAG:-Install-v$VERSION}"
 INSTALL_TO_APPLICATIONS="${INSTALL_TO_APPLICATIONS:-1}"
 BUILD_DATE="${BUILD_DATE:-$(date +%Y-%m-%d)}"
 BUNDLE_ID="com.xiaobaiwin95.win95linux.installer"
@@ -119,7 +119,7 @@ asset_json() {
 	printf '  "format": 1,\n'
 	printf '  "version": "%s",\n' "$VERSION"
 	printf '  "released": "%s",\n' "$BUILD_DATE"
-	printf '  "notes": "Install-v%s：把 Windows 95 Linux 安装盘写入 U 盘或移动硬盘（不会安装到本机），支持 GitHub 版本目录、校验下载、安全写盘与自动更新；v1.1 修复下载与安装超时、增强镜像线路回退与错误提示。",\n' "$VERSION"
+	printf '  "notes": "Install-v%s：把 Windows 95 Linux 安装盘写入 U 盘或移动硬盘（不会安装到本机），支持 GitHub 版本目录、校验下载、安全写盘与自动更新；v1.1 修复下载与安装超时、增强镜像线路回退与错误提示；v1.2 修复 OTA 更新按错误标签下载导致 404 的问题（改用 Release 实际资产地址）。",\n' "$VERSION"
 	printf '  "assets": {\n'
 	asset_json "macos-universal" "$MAC_ZIP"; printf ',\n'
 	asset_json "windows-amd64" "win95-installer-windows-amd64.exe"; printf ',\n'

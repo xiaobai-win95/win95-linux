@@ -69,6 +69,7 @@ func (a *App) latestInstallerUpdate(ctx context.Context) (UpdateInfo, error) {
 		if err != nil {
 			return info, err
 		}
+		preferReleaseAssetURLs(manifest, rel.Assets)
 		info.Latest = manifest.Version
 		info.Manifest = manifest
 		latest := parseVersion(manifest.Version)
@@ -116,6 +117,22 @@ func (a *App) fetchUpdateManifest(ctx context.Context, asset *Asset) (*UpdateMan
 		manifest.Assets[key] = asset
 	}
 	return &manifest, nil
+}
+
+func preferReleaseAssetURLs(manifest *UpdateManifest, assets []githubAsset) {
+	// The manifest lives inside the release, so its download URLs go stale
+	// whenever the release is tagged differently than at build time. Prefer
+	// the URLs the release API reports for the same file names.
+	releaseURLs := make(map[string]string, len(assets))
+	for _, asset := range assets {
+		releaseURLs[asset.Name] = asset.DownloadURL
+	}
+	for key, asset := range manifest.Assets {
+		if u, ok := releaseURLs[asset.Name]; ok {
+			asset.URL = u
+			manifest.Assets[key] = asset
+		}
+	}
 }
 
 func trustedGitHubURL(raw string) bool {
