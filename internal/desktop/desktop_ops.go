@@ -47,6 +47,10 @@ func (d *Desktop) openDesktopPath(path string) {
 		return
 	}
 	if st.IsDir() {
+		if d.eggArmed(path) {
+			d.startCredits()
+			return
+		}
 		d.openFiles(path)
 		return
 	}
@@ -326,6 +330,9 @@ func (d *Desktop) newDesktopFolder() {
 		d.MessageBox("桌面", "无法新建文件夹：\n"+err.Error(), IconError, []string{"确定"}, nil)
 		return
 	}
+	if d.eggStage != nil {
+		delete(d.eggStage, path)
+	}
 	d.refreshShortcuts(true)
 	d.selectIconPath(path)
 }
@@ -377,6 +384,7 @@ func (d *Desktop) renameIcon(idx int) {
 			d.MessageBox("重命名", "无法重命名：\n"+err.Error(), IconError, []string{"确定"}, nil)
 			return
 		}
+		d.noteEggRename(oldPath, target, name)
 		d.refreshShortcuts(true)
 		d.selectIconPath(target)
 	})

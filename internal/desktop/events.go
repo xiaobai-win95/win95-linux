@@ -7,6 +7,14 @@ import (
 )
 
 func (d *Desktop) Mouse(ev MouseEvent) {
+	if d.login != nil {
+		d.login.mouse(ev)
+		return
+	}
+	if d.credits != nil {
+		d.handleCreditsInput()
+		return
+	}
 	if d.bsod {
 		d.handleBSODInput()
 		return
@@ -785,6 +793,14 @@ func (d *Desktop) mouseMenu(w *Window, x, y int) bool {
 }
 
 func (d *Desktop) Key(ev KeyEvent) {
+	if d.login != nil {
+		d.login.key(ev)
+		return
+	}
+	if d.credits != nil {
+		d.handleCreditsInput()
+		return
+	}
 	if d.bsod {
 		d.handleBSODInput()
 		return
@@ -896,7 +912,7 @@ func (d *Desktop) Key(ev KeyEvent) {
 		d.cycleWindows()
 		return
 	}
-	if d.modal == nil && ev.Ctrl && ev.Name == "Esc" {
+	if d.modal == nil && ev.Ctrl && !ev.Alt && ev.Name == "Esc" {
 		d.startOpen = !d.startOpen
 		d.startSub = ""
 		return

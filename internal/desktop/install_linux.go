@@ -96,7 +96,7 @@ func runTool(name string, args ...string) error {
 	return nil
 }
 
-func installSystem(target diskInfo, progress func(installProgress)) (installResult, error) {
+func installSystem(target diskInfo, acct installAccounts, progress func(installProgress)) (installResult, error) {
 	var result installResult
 	report := func(step, pct int, msg string) {
 		if progress != nil {
@@ -221,6 +221,10 @@ func installSystem(target diskInfo, progress func(installProgress)) (installResu
 		return result, err
 	}
 	report(4, 100, "系统文件解压完成")
+	report(4, 100, "正在写入用户与登录设置...")
+	if err := applyInstallAccounts(slotA, acct); err != nil {
+		return result, err
+	}
 
 	report(5, -1, "正在复制内核与引导程序...")
 	for _, dir := range []string{"/mnt/win95-esp/EFI/BOOT", "/mnt/win95-esp/loader/entries"} {

@@ -2,14 +2,23 @@ package desktop
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"win95linux/internal/ui"
 )
 
 func (d *Desktop) Draw(c *ui.Canvas) {
+	if d.login != nil {
+		d.login.draw(c)
+		return
+	}
 	if d.prank != nil {
 		d.prank.draw(d, c)
+		return
+	}
+	if d.credits != nil {
+		d.drawCredits(c)
 		return
 	}
 	d.drawScene(c, true)
@@ -63,10 +72,13 @@ func (d *Desktop) drawScene(c *ui.Canvas, withCursor bool) {
 	d.drawFileDrag(c)
 	d.drawSoftKeyboard(c)
 	if withCursor {
+		d.drawMagnifier(c)
 		if d.hand {
 			ui.CursorHand(c, d.MouseX, d.MouseY)
 		} else if d.resizeCursor != "" {
 			ui.CursorResize(c, d.MouseX, d.MouseY, d.resizeCursor)
+		} else if d.a11yLargeCursor {
+			ui.CursorLarge(c, d.MouseX, d.MouseY)
 		} else {
 			ui.Cursor(c, d.MouseX, d.MouseY)
 		}
@@ -180,6 +192,89 @@ func (d *Desktop) drawTaskbar(c *ui.Canvas) {
 	f.Text(c, clock.X+(clock.W-f.Width(d.clock))/2, clock.Y+4, d.clock, ui.ColText)
 }
 
+// 桌面图标标签布局：单元格宽 94，图标中心在 x+40。
+// 标签最多两行，每行不超过 iconLabelW 像素，超出部分以省略号截断，
+// 避免长文件名溢出列宽或与相邻图标标签重叠。
+const (
+	iconLabelW   = 82
+	iconLabelMax = 2
+)
+
+// wrapIconLabel splits a desktop icon label into at most maxLines lines, each
+// no wider than maxW pixels. The last line is truncated with an ellipsis when
+// the text does not fit.
+func wrapIconLabel(f *ui.Font, label string, maxW, maxLines int) []string {
+	if label == "" || maxW <= 0 || maxLines < 1 {
+		return []string{label}
+	}
+	runes := []rune(label)
+	width := func(rs []rune) int {
+		w := 0
+		for _, r := range rs {
+			w += f.RuneWidth(r)
+		}
+		return w
+	}
+	if width(runes) <= maxW {
+		return []string{label}
+	}
+	var lines []string
+	i := 0
+	for i < len(runes) && len(lines) < maxLines {
+		if len(lines) == maxLines-1 {
+			// Last allowed line: fit as many runes as possible, then ellipsize.
+			ell := f.Width("…")
+			var out []rune
+			w := 0
+			for i < len(runes) {
+				rw := f.RuneWidth(runes[i])
+				if w+rw+ell > maxW {
+					break
+				}
+				out = append(out, runes[i])
+				w += rw
+				i++
+			}
+			if i < len(runes) {
+				// Drop trailing runes until the ellipsis fits too.
+				for len(out) > 0 && width(out)+ell > maxW {
+					out = out[:len(out)-1]
+				}
+				lines = append(lines, string(out)+"…")
+			} else {
+				lines = append(lines, string(out))
+			}
+			break
+		}
+		var out []rune
+		w := 0
+		lastSpace := -1
+		for i < len(runes) {
+			rw := f.RuneWidth(runes[i])
+			if w+rw > maxW {
+				break
+			}
+			if runes[i] == ' ' {
+				lastSpace = len(out)
+			}
+			out = append(out, runes[i])
+			w += rw
+			i++
+		}
+		if len(out) == 0 {
+			// A single glyph wider than the cell: emit it and move on.
+			out = append(out, runes[i])
+			i++
+		} else if i < len(runes) && runes[i] != ' ' && lastSpace > 0 {
+			// Prefer breaking at a space so Latin words are not split.
+			i = i - (len(out) - lastSpace) + 1
+			out = out[:lastSpace]
+		}
+		lines = append(lines, strings.TrimRight(string(out), " "))
+	}
+	return lines
+}
+
 func (d *Desktop) drawIcons(c *ui.Canvas) {
 	f := ui.DefaultFont()
 	for i, ic := range d.icons {
@@ -187,16 +282,18 @@ func (d *Desktop) drawIcons(c *ui.Canvas) {
 		selected := i == d.selected
 		ui.DrawIcon32(c, ic.kind, x+24, y+2, selected)
 		cx := x + 40
-		label := ic.label
-		tw := f.Width(label)
-		lx := cx - tw/2
-		ly := y + 40
-		if selected {
-			c.FillRect(ui.Rect{lx - 2, ly - 1, tw + 4, 18}, ui.ColNavy)
-			f.Text(c, lx, ly, label, ui.ColWhite)
-		} else {
-			f.Text(c, lx+1, ly+1, label, ui.ColDark)
-			f.Text(c, lx, ly, label, ui.ColWhite)
+		lines := wrapIconLabel(f, ic.label, iconLabelW, iconLabelMax)
+		for li, label := range lines {
+			tw := f.Width(label)
+			lx := cx - tw/2
+			ly := y + 40 + li*16
+			if selected {
+				c.FillRect(ui.Rect{lx - 2, ly - 1, tw + 4, 17}, ui.ColNavy)
+				f.Text(c, lx, ly, label, ui.ColWhite)
+			} else {
+				f.Text(c, lx+1, ly+1, label, ui.ColDark)
+				f.Text(c, lx, ly, label, ui.ColWhite)
+			}
 		}
 	}
 }
@@ -626,7 +723,14 @@ func (d *Desktop) subEntry(id string) *startEntry {
 
 func (d *Desktop) showAbout() {
 	d.MessageBox("关于 Windows 95 Linux",
-		"Windows 95 Linux 中文版\n版本 26.7 · ARM64 / UEFI\n\n"+
+		"Windows 95 Linux 中文版\n版本 26.8 · ARM64 / UEFI\n\n"+
+			"嵌套系统与 Windows 95 Linux 沙盒：在窗口内运行第二套完整桌面，\n"+
+			"可随时重启或重置，输入输出完全独立。\n"+
+			"安装器可创建多个普通用户、设置普通用户与 root 密码、开启启动登录界面；\n"+
+			"Win95 图形登录界面支持输入或下拉选择用户名，实时检查账户并校验密码。\n"+
+			"用户账户与登录、辅助功能（高对比度、大号指针、放大镜、屏幕键盘）、\n"+
+			"打印中心与 PDF 打印、内置中文输入法覆盖记事本/浏览器/终端，\n"+
+			"桌面图标标签自动换行截断，浏览器支持外部 JavaScript 脚本。\n"+
 			"经典 Win95 外壳：桌面图标与开始菜单、收件箱、我的公文包、游戏、\n"+
 			"在线服务、AOL/MSN 离线拨号演示、Netscape Navigator 4.8 安装向导。\n"+
 			"极速全盘搜索与聚光灯（Ctrl+Space）、极客系统监视器、\n"+
@@ -722,6 +826,10 @@ func (d *Desktop) programEntries() []startEntry {
 		{id: "agent", label: "Agent Studio（智能体工作台）", icon: ui.IcoAI, enabled: true, action: func() { d.openAgentStudio() }},
 		{id: "wine", label: "Wine 兼容层（Windows 程序）", icon: ui.IcoWine, enabled: true, action: func() { d.openWine() }},
 		{id: "win11sandbox", label: "Windows 11 沙盒（Wine 11 隔离环境）", icon: ui.IcoWine, enabled: true, action: func() { d.openWin11Sandbox() }},
+		{id: "nested-sandbox", label: "Windows 95 Linux 沙盒（嵌套系统）", icon: ui.IcoComputer, enabled: true, action: func() { d.openNestedSandbox() }},
+		{id: "useraccounts", label: "用户账户与登录", icon: ui.IcoSetup, enabled: true, action: func() { d.openUserAccounts() }},
+		{id: "accessibility", label: "辅助功能（无障碍工具）", icon: ui.IcoSetup, enabled: true, action: func() { d.openAccessibility() }},
+		{id: "printcenter", label: "打印中心", icon: ui.IcoFile, enabled: true, action: func() { d.openPrintCenter() }},
 		{sep: true},
 		{id: "notepad", label: d.tr("记事本"), icon: ui.IcoNotepad, enabled: true, action: func() { d.openNotepad("") }},
 		{id: "calc", label: d.tr("计算器"), icon: ui.IcoCalc, enabled: true, action: func() { d.openCalc() }},
@@ -776,6 +884,17 @@ func (d *Desktop) programEntries() []startEntry {
 			{id: "setup", label: "安装向导", icon: ui.IcoSetup, enabled: true, action: func() { d.focusInstaller() }},
 			{id: "term", label: "终端", icon: ui.IcoTerminal, enabled: true, action: func() { d.openTerminal() }},
 		}
+	}
+	if d.nested {
+		// Avoid recursive sandbox windows inside a nested system.
+		out := items[:0]
+		for _, it := range items {
+			if it.id == "nested-sandbox" {
+				continue
+			}
+			out = append(out, it)
+		}
+		items = out
 	}
 	return items
 }

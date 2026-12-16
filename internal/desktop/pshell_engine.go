@@ -1022,7 +1022,7 @@ func (s *psSession) cmdHelp(args []string) ([]psObj, string) {
 		return nil, fmt.Sprintf("找不到主题“%s”的帮助。输入 help 查看全部命令。", topic)
 	}
 	objs := []psObj{
-		{text: "Windows PowerShell 26.7（Windows 95 Linux）", kind: "text", col: psColPrompt, bold: true},
+		{text: "Windows PowerShell 26.8（Windows 95 Linux）", kind: "text", col: psColPrompt, bold: true},
 		{text: ""},
 		{text: "常用命令", kind: "text", col: psColInfo, bold: true},
 	}
@@ -2001,9 +2001,9 @@ func (s *psSession) cmdComputerInfo() ([]psObj, string) {
 	return []psObj{{
 		kind: "info",
 		props: map[string]string{
-			"OsName":       "Windows 95 Linux 26.7",
-			"OsVersion":    "26.7",
-			"PowerShell":   "5.1 (win95-ps 26.7)",
+			"OsName":       "Windows 95 Linux 26.8",
+			"OsVersion":    "26.8",
+			"PowerShell":   "5.1 (win95-ps 26.8)",
 			"Kernel":       kernel,
 			"Architecture": runtime.GOARCH,
 			"HostName":     host,

@@ -18,6 +18,7 @@ type InputBoxApp struct {
 	win      *Window
 	press    string
 	err      string
+	mask     bool
 
 	fieldR, okR, cancelR ui.Rect
 }
@@ -30,6 +31,28 @@ func (d *Desktop) InputBox(title, prompt, initial string, cb func(string, bool))
 // an error message for invalid input, or "" to accept.
 func (d *Desktop) InputBoxChecked(title, prompt, initial string, validate func(string) string, cb func(string, bool)) *Window {
 	return d.inputBox(title, prompt, initial, validate, cb)
+}
+
+// PasswordBox asks for a password with the input masked by asterisks.
+func (d *Desktop) PasswordBox(title, prompt string, cb func(string, bool)) *Window {
+	w := d.inputBox(title, prompt, "", nil, cb)
+	if w != nil {
+		if a, ok := w.App.(*InputBoxApp); ok {
+			a.mask = true
+		}
+	}
+	return w
+}
+
+// PasswordBoxChecked is PasswordBox with a custom validator.
+func (d *Desktop) PasswordBoxChecked(title, prompt string, validate func(string) string, cb func(string, bool)) *Window {
+	w := d.inputBox(title, prompt, "", validate, cb)
+	if w != nil {
+		if a, ok := w.App.(*InputBoxApp); ok {
+			a.mask = true
+		}
+	}
+	return w
 }
 
 func (d *Desktop) inputBox(title, prompt, initial string, validate func(string) string, cb func(string, bool)) *Window {
@@ -56,8 +79,15 @@ func (a *InputBoxApp) Paint(d *Desktop, w *Window, c *ui.Canvas, r ui.Rect) {
 	d.imeFocus(w, a.fieldR, a.insertText)
 	c.FillRect(a.fieldR, ui.ColField)
 	c.Sunken(a.fieldR)
-	f.TextClip(c, a.fieldR.X+5, a.fieldR.Y+5, a.fieldR.W-10, string(a.value), ui.ColText)
+	shown := string(a.value)
+	if a.mask {
+		shown = strings.Repeat("*", len(a.value))
+	}
+	f.TextClip(c, a.fieldR.X+5, a.fieldR.Y+5, a.fieldR.W-10, shown, ui.ColText)
 	before := string(a.value[:a.caret])
+	if a.mask {
+		before = strings.Repeat("*", a.caret)
+	}
 	cx := a.fieldR.X + 5 + f.Width(before)
 	if cx < a.fieldR.Right()-4 {
 		c.VLine(cx, a.fieldR.Y+4, 18, ui.ColText)
@@ -103,12 +133,19 @@ func (a *InputBoxApp) Mouse(d *Desktop, w *Window, client ui.Rect, ev MouseEvent
 
 func (a *InputBoxApp) accept() {
 	name := strings.TrimSpace(string(a.value))
+	if a.mask {
+		name = string(a.value)
+	}
 	if a.validate != nil {
 		if msg := a.validate(name); msg != "" {
 			a.err = msg
 			a.d.Invalidate()
 			return
 		}
+		a.finish(true)
+		return
+	}
+	if a.mask {
 		a.finish(true)
 		return
 	}

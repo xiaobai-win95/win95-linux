@@ -191,6 +191,12 @@ while :; do
 	# Code 42 is a user logoff, not a crash. The console has no CJK font,
 	# so this login prompt stays ASCII.
 	if [ "$rc" = "42" ]; then
+		# When the graphical login screen is enabled, restart the GUI right
+		# away so the user gets the Win95 login screen instead of an ASCII
+		# console prompt.
+		if [ -r /etc/win95-login.conf ] && grep -q '"enabled"[[:space:]]*:[[:space:]]*true' /etc/win95-login.conf; then
+			continue
+		fi
 		{
 			echo
 			echo "You have logged off from the Windows 95 desktop."

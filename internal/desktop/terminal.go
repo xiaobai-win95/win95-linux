@@ -751,6 +751,11 @@ func (a *TerminalApp) Paint(d *Desktop, w *Window, c *ui.Canvas, client ui.Rect)
 	a.area = client
 	scrollW := 16
 	screenR := ui.Rect{client.X + 2, client.Y + 2, client.W - scrollW - 4, client.H - 4}
+	d.imeFocus(w, screenR, func(text string) {
+		if text != "" {
+			a.send([]byte(text))
+		}
+	})
 	t := a.t
 	t.mu.Lock()
 	cols := screenR.W / 8

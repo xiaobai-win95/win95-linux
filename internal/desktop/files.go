@@ -961,6 +961,7 @@ func (a *FileManagerApp) renameSelected(d *Desktop) {
 			d.MessageBox("重命名", "无法重命名：\n"+err.Error(), IconError, []string{"确定"}, nil)
 			return
 		}
+		d.noteEggRename(e.path, target, name)
 		a.load()
 		for i, ent := range a.entries {
 			if ent.path == target {

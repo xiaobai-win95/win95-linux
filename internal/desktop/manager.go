@@ -113,6 +113,17 @@ type Desktop struct {
 	bsodText string
 	prank    *prankDemo
 
+	eggStage map[string]int
+	credits  *creditsOverlay
+
+	login       *loginOverlay
+	sessionUser string
+	nested      bool
+
+	a11yMagnifier    bool
+	a11yLargeCursor  bool
+	a11yReduceMotion bool
+
 	sleepPending bool
 	sleeping     bool
 
@@ -163,6 +174,9 @@ func New(width, height int, mode Mode, host Host) *Desktop {
 	d.clock = d.formatClock(time.Now())
 	d.sampleSystem()
 	d.setupShell()
+	if mode == ModeDesktop {
+		d.initLoginIfNeeded()
+	}
 	if d.displayRequestedSet && d.displayRequested != d.displayMode && d.Host.SetDisplayMode != nil {
 		requested := d.displayRequested
 		d.Post(func() { d.applyDisplayMode(requested, false) })
@@ -351,6 +365,11 @@ func (d *Desktop) Animate(now time.Time) {
 		d.prank.animate(d, now)
 		return
 	}
+	if d.credits != nil {
+		// Keep redrawing so the credits scroll smoothly.
+		d.Invalidate()
+		return
+	}
 	if d.nuke {
 		if now.Sub(d.nukeAt) >= 1600*time.Millisecond {
 			d.nuke = false
@@ -399,7 +418,7 @@ func (d *Desktop) Animate(now time.Time) {
 		d.Invalidate()
 		return
 	}
-	if d.saverStyle > 0 && !d.lastInput.IsZero() && now.Sub(d.lastInput) >= d.saverWait {
+	if d.saverStyle > 0 && !d.a11yReduceMotion && !d.lastInput.IsZero() && now.Sub(d.lastInput) >= d.saverWait {
 		d.startSaver(now)
 		d.Invalidate()
 	}

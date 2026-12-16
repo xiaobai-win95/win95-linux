@@ -124,6 +124,29 @@ func Cursor(c *Canvas, x, y int) {
 	}
 }
 
+// CursorLarge draws the standard arrow pointer at twice the normal size for
+// the accessibility "large pointer" option.
+func CursorLarge(c *Canvas, x, y int) {
+	for row, s := range cursorRows {
+		for col, ch := range s {
+			var colr uint32
+			switch ch {
+			case 'X':
+				colr = ColDark
+			case '#':
+				colr = ColWhite
+			default:
+				continue
+			}
+			for dy := 0; dy < 2; dy++ {
+				for dx := 0; dx < 2; dx++ {
+					c.Set(x+col*2+dx, y+row*2+dy, colr)
+				}
+			}
+		}
+	}
+}
+
 // CursorResize draws a double-headed resize cursor centred on x,y.
 func CursorResize(c *Canvas, x, y int, direction string) {
 	var ax, ay, bx, by, px, py int

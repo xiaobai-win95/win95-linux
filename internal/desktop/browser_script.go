@@ -3,6 +3,9 @@ package desktop
 import (
 	_ "embed"
 	"fmt"
+	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -799,24 +802,87 @@ func (js *pageJS) execScript(n *xhtml.Node) {
 }
 
 func (js *pageJS) loadScript(src string) (string, error) {
-	target := resolveURL(js.a.curURL, src)
+	target := resolveURL(js.a.curURL, strings.TrimSpace(src))
 	lower := strings.ToLower(target)
-	if !strings.HasPrefix(lower, "file://") {
-		return "", fmt.Errorf("仅支持本地 file:// 外部脚本")
+	switch {
+	case strings.HasPrefix(lower, "file://"):
+		p := strings.TrimPrefix(target, "file://")
+		p = strings.TrimPrefix(p, "localhost")
+		if u, err := url.PathUnescape(p); err == nil {
+			p = u
+		}
+		if u, err := filepath.Abs(p); err == nil {
+			p = u
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return "", err
+		}
+		if len(data) > 512*1024 {
+			return "", fmt.Errorf("文件过大")
+		}
+		return string(data), nil
+	case strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://"):
+		return fetchExternalScript(target)
+	case strings.HasPrefix(lower, "data:"):
+		return decodeDataScript(target)
+	default:
+		return "", fmt.Errorf("不支持的脚本地址: %s", src)
 	}
-	p := strings.TrimPrefix(target, "file://")
-	p = strings.TrimPrefix(p, "localhost")
-	if u, err := filepath.Abs(p); err == nil {
-		p = u
-	}
-	data, err := os.ReadFile(p)
+}
+
+// fetchExternalScript loads a classic <script src="http(s)://..."> file. It
+// reuses the browser's shared HTTP client so cookies, redirects and the
+// same proxy environment work as for regular page loads.
+func fetchExternalScript(raw string) (string, error) {
+	req, err := http.NewRequest("GET", raw, nil)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("地址无效: %v", err)
+	}
+	req.Header.Set("User-Agent", "Win95LinuxBrowser/1.0 (ARM64)")
+	req.Header.Set("Accept", "application/javascript,text/javascript,*/*;q=0.5")
+	resp, err := browserHTTP.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("网络错误: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		return "", fmt.Errorf("服务器返回 %s", resp.Status)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 512*1024+1))
+	if err != nil {
+		return "", fmt.Errorf("读取脚本失败: %v", err)
 	}
 	if len(data) > 512*1024 {
-		return "", fmt.Errorf("文件过大")
+		return "", fmt.Errorf("脚本超过 512 KB，已跳过")
 	}
 	return string(data), nil
+}
+
+// decodeDataScript handles <script src="data:text/javascript,..."> URLs.
+func decodeDataScript(raw string) (string, error) {
+	comma := strings.IndexByte(raw, ',')
+	if comma < 0 {
+		return "", fmt.Errorf("data 地址无效")
+	}
+	meta, payload := raw[5:comma], raw[comma+1:]
+	if strings.Contains(strings.ToLower(meta), ";base64") {
+		dec, err := base64DecodeString(payload)
+		if err != nil {
+			return "", fmt.Errorf("data 脚本解码失败: %v", err)
+		}
+		if len(dec) > 512*1024 {
+			return "", fmt.Errorf("脚本超过 512 KB，已跳过")
+		}
+		return dec, nil
+	}
+	if dec, err := url.PathUnescape(payload); err == nil {
+		payload = dec
+	}
+	if len(payload) > 512*1024 {
+		return "", fmt.Errorf("脚本超过 512 KB，已跳过")
+	}
+	return payload, nil
 }
 
 func (js *pageJS) runSource(code, label string) (err error) {

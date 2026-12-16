@@ -79,6 +79,15 @@ func (a *PaintApp) DefaultSize() (int, int) { return 760, 540 }
 func (a *PaintApp) MinSize() (int, int)     { return 620, 380 }
 func (a *PaintApp) Resizable() bool         { return true }
 
+func (a *PaintApp) printImage(d *Desktop) {
+	title := "画图"
+	if a.path != "" {
+		title = filepath.Base(a.path)
+	}
+	c := &ui.Canvas{W: a.cw, H: a.ch, Stride: a.cw, Pix: a.pix}
+	d.PrintImage(title, c)
+}
+
 func (a *PaintApp) Menus(d *Desktop, w *Window) []Menu {
 	return []Menu{
 		{Label: "文件(F)", Items: []MenuItem{
@@ -86,6 +95,8 @@ func (a *PaintApp) Menus(d *Desktop, w *Window) []Menu {
 			{Label: "打开…", Accel: "Ctrl+O", Enabled: true, Action: func() { a.open(d) }},
 			{Label: "保存 PNG", Accel: "Ctrl+S", Enabled: true, Action: func() { a.save(d, false) }},
 			{Label: "另存为…", Enabled: true, Action: func() { a.save(d, true) }},
+			{Separator: true},
+			{Label: "打印(P)…", Accel: "Ctrl+P", Enabled: true, Action: func() { a.printImage(d) }},
 			{Separator: true},
 			{Label: "退出", Enabled: true, Action: func() { d.CloseWindow(w) }},
 		}},
@@ -528,6 +539,10 @@ func (a *PaintApp) Key(d *Desktop, w *Window, ev KeyEvent) bool {
 	}
 	if ev.Ctrl && (ev.Rune == 'o' || ev.Rune == 'O') {
 		a.open(d)
+		return true
+	}
+	if ev.Ctrl && (ev.Rune == 'p' || ev.Rune == 'P' || ev.Name == "P") {
+		a.printImage(d)
 		return true
 	}
 	if ev.Name == "Esc" && a.hasSel {

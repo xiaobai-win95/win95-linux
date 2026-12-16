@@ -1541,6 +1541,9 @@ func (a *BrowserApp) Paint(d *Desktop, w *Window, c *ui.Canvas, client ui.Rect) 
 	}
 
 	a.paintToolbar(c, f, client)
+	if a.addrEditing && w != nil {
+		d.imeFocus(w, a.addrR, a.insertAddrText)
+	}
 
 	inner := a.innerR
 	c.FillRect(a.contentR, ui.ColField)
@@ -1680,6 +1683,27 @@ func (a *BrowserApp) paintToolbar(c *ui.Canvas, f *ui.Font, client ui.Rect) {
 	}
 	ui.Button(c, a.btnGo, "", false, true)
 	f.Text(c, a.btnGo.X+13, a.btnGo.Y+5, "转到", ui.ColText)
+}
+
+// insertAddrText inserts IME-committed text into the address bar.
+func (a *BrowserApp) insertAddrText(text string) {
+	if !a.addrEditing || text == "" {
+		return
+	}
+	rs := []rune(a.addr)
+	if a.addrSelAll {
+		a.addrSelAll = false
+		a.addrCaret = 0
+		rs = nil
+	}
+	if a.addrCaret > len(rs) {
+		a.addrCaret = len(rs)
+	}
+	ins := []rune(text)
+	rs = append(rs[:a.addrCaret], append(ins, rs[a.addrCaret:]...)...)
+	a.addr = string(rs)
+	a.addrCaret += len(ins)
+	a.d.Invalidate()
 }
 
 func (a *BrowserApp) paintDoc(c *ui.Canvas, f *ui.Font, doc *bDoc, inner ui.Rect) {

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"win95linux/internal/ui"
+	"win95linux/internal/useracct"
 )
 
 type diskInfo struct {
@@ -28,6 +29,21 @@ type installResult struct {
 	rootUUID string
 }
 
+// installAccount is one regular user created during installation.
+type installAccount struct {
+	Name     string
+	Password string
+}
+
+// installAccounts is the installer's "Users and passwords" step. It is
+// written into the target system by installSystem.
+type installAccounts struct {
+	Users    []installAccount
+	RootPass string
+	RootSet  bool
+	Login    bool
+}
+
 func (d diskInfo) selectable() bool {
 	return !d.installer && d.sizeBytes >= 1<<30
 }
@@ -41,6 +57,7 @@ func (d diskInfo) modelName() string {
 
 const (
 	instChoose = iota
+	instAccounts
 	instRunning
 	instDone
 	instFailed
@@ -75,10 +92,25 @@ type InstallerApp struct {
 	lastClick time.Time
 	lastRow   int
 
+	// 用户与密码设置（v26.8）
+	accUsers     []installAccount
+	accRootSet   bool
+	accRootPass  string
+	accLogin     bool
+	accSel       int
+	accLastClick time.Time
+	accLastRow   int
+	accErr       string
+
 	btnStart, btnExit, btnRefresh, btnReboot, btnRetry ui.Rect
-	rows                                               []ui.Rect
-	listR                                              ui.Rect
-	client                                             ui.Rect
+	btnAccAdd, btnAccDel, btnAccPass, btnAccRoot      ui.Rect
+	btnAccToggle, btnAccBack                          ui.Rect
+	btnAccStart                                       ui.Rect
+	rows                                                      []ui.Rect
+	accRows                                                   []ui.Rect
+	listR                                                     ui.Rect
+	accListR                                                  ui.Rect
+	client                                                    ui.Rect
 }
 
 func NewInstallerApp(d *Desktop) *InstallerApp {
@@ -176,8 +208,139 @@ func (a *InstallerApp) confirmInstall(target diskInfo) {
 			return
 		}
 		a.target = target
-		a.beginInstall()
+		a.d.MessageBox("创建普通用户", "是否为新的 Windows 95 Linux 系统创建普通用户并设置密码？\n\n选择“创建普通用户”将进入账户设置：可添加多个普通用户、设置 root 密码，并决定启动时是否显示登录界面。\n\n选择“跳过”则不创建普通用户，开机直接以 root 进入桌面。", IconQuestion,
+			[]string{"创建普通用户", "跳过"}, func(j int) {
+				if j == 0 {
+					a.enterAccounts()
+					return
+				}
+				a.accUsers = nil
+				a.accRootSet = false
+				a.accRootPass = ""
+				a.accLogin = false
+				a.beginInstall()
+			})
 	})
+}
+
+func (a *InstallerApp) enterAccounts() {
+	a.stage = instAccounts
+	a.accSel = -1
+	a.accErr = ""
+	a.d.Invalidate()
+}
+
+// addAccountDialog asks for a new regular user name and password.
+func (a *InstallerApp) addAccountDialog() {
+	validate := func(name string) string {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			return "用户名不能为空。"
+		}
+		if !useracct.ValidName(name) {
+			return useracct.ErrInvalidName.Error()
+		}
+		if name == "root" {
+			return "root 是系统管理员账户，请使用“设置 root 密码”。"
+		}
+		for _, u := range a.accUsers {
+			if u.Name == name {
+				return "用户 " + name + " 已存在。"
+			}
+		}
+		return ""
+	}
+	a.d.InputBoxChecked("添加普通用户", "输入新用户名（小写字母、数字、下划线）：", "", validate, func(name string, ok bool) {
+		if !ok {
+			return
+		}
+		name = strings.TrimSpace(name)
+		a.d.PasswordBox("设置密码", "为 "+name+" 设置密码（留空表示不设密码）：", func(pw string, ok bool) {
+			if !ok {
+				return
+			}
+			a.accUsers = append(a.accUsers, installAccount{Name: name, Password: pw})
+			a.accSel = len(a.accUsers) - 1
+			if pw != "" {
+				a.accLogin = true
+			}
+			a.d.Invalidate()
+		})
+	})
+}
+
+func (a *InstallerApp) setAccountPasswordDialog() {
+	if a.accSel < 0 || a.accSel >= len(a.accUsers) {
+		a.d.MessageBox("设置密码", "请先在列表中选择一个普通用户。", IconInfo, []string{"确定"}, nil)
+		return
+	}
+	idx := a.accSel
+	name := a.accUsers[idx].Name
+	a.d.PasswordBox("设置密码", "为 "+name+" 设置新密码（留空表示不设密码）：", func(pw string, ok bool) {
+		if !ok {
+			return
+		}
+		a.accUsers[idx].Password = pw
+		if pw != "" {
+			a.accLogin = true
+		}
+		a.d.Invalidate()
+	})
+}
+
+func (a *InstallerApp) setRootPasswordDialog() {
+	a.d.PasswordBox("设置 root 密码", "为 root 设置密码（留空表示不设密码）：", func(pw string, ok bool) {
+		if !ok {
+			return
+		}
+		if pw == "" {
+			a.accRootSet = false
+			a.accRootPass = ""
+		} else {
+			a.accRootSet = true
+			a.accRootPass = pw
+			a.accLogin = true
+		}
+		a.d.Invalidate()
+	})
+}
+
+func (a *InstallerApp) deleteAccountDialog() {
+	if a.accSel < 0 || a.accSel >= len(a.accUsers) {
+		return
+	}
+	name := a.accUsers[a.accSel].Name
+	a.d.MessageBox("删除用户", "确实要从新系统中移除用户“"+name+"”吗？", IconQuestion, []string{"删除", "取消"}, func(i int) {
+		if i != 0 {
+			return
+		}
+		a.accUsers = append(a.accUsers[:a.accSel], a.accUsers[a.accSel+1:]...)
+		if a.accSel >= len(a.accUsers) {
+			a.accSel = len(a.accUsers) - 1
+		}
+		a.d.Invalidate()
+	})
+}
+
+func (a *InstallerApp) startFromAccounts() {
+	if a.accLogin {
+		hasPw := a.accRootSet
+		for _, u := range a.accUsers {
+			if u.Password != "" {
+				hasPw = true
+			}
+		}
+		if !hasPw {
+			a.d.MessageBox("没有设置任何密码", "已开启启动登录界面，但还没有任何账户设置密码。\n\n未设置密码的账户可以用空密码登录；建议先设置密码，或关闭登录界面。\n\n仍要继续安装吗？", IconWarning,
+				[]string{"继续安装", "返回"}, func(i int) {
+					if i == 0 {
+						a.beginInstall()
+					}
+				})
+			return
+		}
+	}
+	a.beginInstall()
 }
 
 func (a *InstallerApp) beginInstall() {
@@ -187,11 +350,31 @@ func (a *InstallerApp) beginInstall() {
 	a.anim = 0
 	a.err = ""
 	a.log = nil
+	acct := installAccounts{RootSet: a.accRootSet, RootPass: a.accRootPass, Login: a.accLogin}
+	acct.Users = append(acct.Users, a.accUsers...)
 	a.appendLog("目标磁盘: " + a.target.path + " (" + formatBytes(a.target.sizeBytes) + ")")
+	a.appendLog(fmt.Sprintf("普通用户: %d 个", len(acct.Users)))
+	for _, u := range acct.Users {
+		pw := "未设密码"
+		if u.Password != "" {
+			pw = "已设密码"
+		}
+		a.appendLog("  · " + u.Name + "（" + pw + "）")
+	}
+	if acct.RootSet {
+		a.appendLog("root 密码: 已设置")
+	} else {
+		a.appendLog("root 密码: 未设置")
+	}
+	if acct.Login {
+		a.appendLog("启动登录界面: 开启")
+	} else {
+		a.appendLog("启动登录界面: 关闭")
+	}
 	a.d.Invalidate()
 	target := a.target
 	go func() {
-		res, err := installSystem(target, func(p installProgress) {
+		res, err := installSystem(target, acct, func(p installProgress) {
 			a.d.Post(func() {
 				if a.stage != instRunning {
 					return
@@ -243,6 +426,12 @@ func (a *InstallerApp) retry() {
 	a.err = ""
 	a.log = nil
 	a.pct = -1
+	a.accUsers = nil
+	a.accRootSet = false
+	a.accRootPass = ""
+	a.accLogin = false
+	a.accSel = -1
+	a.accErr = ""
 	a.refreshDisks(false)
 	a.d.Invalidate()
 }
@@ -280,6 +469,22 @@ func (a *InstallerApp) layout(client ui.Rect) {
 	for i := 0; i < rows; i++ {
 		a.rows = append(a.rows, ui.Rect{a.listR.X + 2, a.listR.Y + 2 + i*49, a.listR.W - 18, 47})
 	}
+
+	// 用户与密码页面
+	a.accListR = ui.Rect{x0 + 12, client.Y + 112, w - 24, 146}
+	const accRowH = 36
+	a.accRows = a.accRows[:0]
+	for i := 0; i < a.accListR.H/accRowH; i++ {
+		a.accRows = append(a.accRows, ui.Rect{a.accListR.X + 2, a.accListR.Y + 2 + i*accRowH, a.accListR.W - 20, accRowH - 2})
+	}
+	by2 := by - 34
+	a.btnAccAdd = ui.Rect{x0, by2, 96, 28}
+	a.btnAccDel = ui.Rect{a.btnAccAdd.Right() + 8, by2, 96, 28}
+	a.btnAccPass = ui.Rect{a.btnAccDel.Right() + 8, by2, 96, 28}
+	a.btnAccRoot = ui.Rect{a.btnAccPass.Right() + 8, by2, 124, 28}
+	a.btnAccBack = ui.Rect{x0, by, 88, 28}
+	a.btnAccToggle = ui.Rect{a.btnAccBack.Right() + 10, by, 156, 28}
+	a.btnAccStart = ui.Rect{client.Right() - 16 - 110, by, 110, 28}
 }
 
 func (a *InstallerApp) Paint(d *Desktop, w *Window, c *ui.Canvas, client ui.Rect) {
@@ -332,6 +537,69 @@ func (a *InstallerApp) Paint(d *Desktop, w *Window, c *ui.Canvas, client ui.Rect
 		ui.Button(c, a.btnRefresh, "刷新(R)", false, true)
 		ui.Button(c, a.btnStart, "开始安装", false, a.sel >= 0 && a.sel < len(a.disks) && a.disks[a.sel].selectable())
 		ui.Button(c, a.btnExit, "退出", false, true)
+	case instAccounts:
+		f.TextBold(c, x0, client.Y+14, "用户与密码", ui.ColText)
+		y := client.Y + 38
+		for _, ln := range wrapText("可以为新系统创建普通用户（可添加多个）并设置密码，也可以设置 root 密码。稍后仍可在桌面“开始”菜单的“用户账户与登录”中管理账户与登录界面。", right-x0) {
+			f.Text(c, x0, y, ln, ui.ColText)
+			y += 17
+		}
+		ui.GroupBox(c, ui.Rect{x0, client.Y + 92, right - x0, 178}, "账户列表(A)")
+		c.FillRect(a.accListR, ui.ColField)
+		c.Sunken(a.accListR)
+		idx := 0
+		for _, u := range a.accUsers {
+			if idx >= len(a.accRows) {
+				break
+			}
+			row := a.accRows[idx]
+			if idx == a.accSel {
+				c.FillRect(row, ui.ColNavy)
+			}
+			col, sub := ui.ColText, ui.ColShadow
+			if idx == a.accSel {
+				col, sub = ui.ColWhite, 0xC0D0FF
+			}
+			f.TextBold(c, row.X+8, row.Y+3, u.Name, col)
+			pw := "未设置密码（可空密码登录）"
+			if u.Password != "" {
+				pw = "已设置密码"
+			}
+			f.TextClip(c, row.X+8, row.Y+19, row.W-16, "普通用户 · "+pw, sub)
+			idx++
+		}
+		if idx < len(a.accRows) {
+			row := a.accRows[idx]
+			if idx == a.accSel {
+				c.FillRect(row, ui.ColNavy)
+			}
+			col, sub := ui.ColText, ui.ColShadow
+			if idx == a.accSel {
+				col, sub = ui.ColWhite, 0xC0D0FF
+			}
+			f.TextBold(c, row.X+8, row.Y+3, "root（系统管理员）", col)
+			pw := "未设置密码（可空密码登录）"
+			if a.accRootSet {
+				pw = "已设置密码"
+			}
+			f.TextClip(c, row.X+8, row.Y+19, row.W-16, "系统管理员 · "+pw, sub)
+		}
+		if len(a.accUsers) == 0 {
+			f.TextClip(c, a.accListR.X+10, a.accListR.Y+8, a.accListR.W-20, "还没有普通用户。点击“添加用户”创建一个；也可以只设置 root 密码。", ui.ColShadow)
+		}
+		ui.Button(c, a.btnAccAdd, "添加用户", false, true)
+		ui.Button(c, a.btnAccDel, "删除用户", false, a.accSel >= 0 && a.accSel < len(a.accUsers))
+		ui.Button(c, a.btnAccPass, "设置密码", false, a.accSel >= 0 && a.accSel < len(a.accUsers))
+		ui.Button(c, a.btnAccRoot, "设置 root 密码", false, true)
+		ui.Button(c, a.btnAccBack, "返回", false, true)
+		loginLabel := "登录界面：关"
+		if a.accLogin {
+			loginLabel = "登录界面：开"
+		}
+		ui.Button(c, a.btnAccToggle, loginLabel, false, true)
+		ui.Button(c, a.btnAccStart, "开始安装", false, true)
+		status := fmt.Sprintf("普通用户 %d 个 · root 密码：%s · 启动登录界面：%s", len(a.accUsers), boolLabel(a.accRootSet, "已设置", "未设置"), boolLabel(a.accLogin, "开", "关"))
+		f.TextClip(c, x0, client.Bottom()-58, right-x0, status, ui.ColShadow)
 	case instRunning:
 		title := "正在安装 Windows 95 Linux"
 		f.TextBold(c, x0, client.Y+14, title, ui.ColText)
@@ -400,6 +668,13 @@ func (a *InstallerApp) Paint(d *Desktop, w *Window, c *ui.Canvas, client ui.Rect
 }
 
 func floatY(i int) int { return i * 18 }
+
+func boolLabel(v bool, yes, no string) string {
+	if v {
+		return yes
+	}
+	return no
+}
 
 func (a *InstallerApp) drawBanner(c *ui.Canvas, r ui.Rect) {
 	c.TitleBar(r, 0x000040, 0x000080)
@@ -523,6 +798,51 @@ func (a *InstallerApp) Mouse(d *Desktop, w *Window, client ui.Rect, ev MouseEven
 						a.d.Invalidate()
 						return
 					}
+				}
+			}
+		case instAccounts:
+			switch {
+			case a.btnAccAdd.Contains(ev.X, ev.Y):
+				a.addAccountDialog()
+				return
+			case a.btnAccDel.Contains(ev.X, ev.Y):
+				a.deleteAccountDialog()
+				return
+			case a.btnAccPass.Contains(ev.X, ev.Y):
+				a.setAccountPasswordDialog()
+				return
+			case a.btnAccRoot.Contains(ev.X, ev.Y):
+				a.setRootPasswordDialog()
+				return
+			case a.btnAccToggle.Contains(ev.X, ev.Y):
+				a.accLogin = !a.accLogin
+				a.d.Invalidate()
+				return
+			case a.btnAccBack.Contains(ev.X, ev.Y):
+				a.stage = instChoose
+				a.d.Invalidate()
+				return
+			case a.btnAccStart.Contains(ev.X, ev.Y):
+				a.startFromAccounts()
+				return
+			}
+			if a.accListR.Contains(ev.X, ev.Y) {
+				rowIdx := (ev.Y - a.accListR.Y - 2) / 36
+				if rowIdx >= 0 && rowIdx < len(a.accRows) && rowIdx <= len(a.accUsers) {
+					now := time.Now()
+					a.accSel = rowIdx
+					if a.accLastRow == rowIdx && now.Sub(a.accLastClick) < 450*time.Millisecond {
+						a.accLastRow = -1
+						if rowIdx == len(a.accUsers) {
+							a.setRootPasswordDialog()
+						} else {
+							a.setAccountPasswordDialog()
+						}
+						return
+					}
+					a.accLastRow = rowIdx
+					a.accLastClick = now
+					a.d.Invalidate()
 				}
 			}
 		case instDone:

@@ -100,6 +100,8 @@ func (a *NotepadApp) Menus(d *Desktop, w *Window) []Menu {
 			{Label: "保存(S)", Accel: "Ctrl+S", Enabled: true, Action: func() { a.saveThen(func(bool) {}) }},
 			{Label: "另存为(A)…", Enabled: true, Action: func() { a.saveAs(func(bool) {}) }},
 			{Separator: true},
+			{Label: "打印(P)…", Accel: "Ctrl+P", Enabled: true, Action: func() { a.printDoc(d) }},
+			{Separator: true},
 			{Label: "退出(X)", Enabled: true, Action: func() { d.CloseWindow(w) }},
 		}},
 		{Label: "编辑(E)", Items: []MenuItem{
@@ -601,6 +603,9 @@ func (a *NotepadApp) Key(d *Desktop, w *Window, ev KeyEvent) bool {
 		case "S":
 			a.saveThen(func(bool) {})
 			return true
+		case "P":
+			a.printDoc(d)
+			return true
 		case "N":
 			a.newDoc(d, w)
 			return true
@@ -744,6 +749,13 @@ func (a *NotepadApp) insertIMEText(text string) {
 	}
 	a.ensureCaret()
 	a.d.Invalidate()
+}
+
+func (a *NotepadApp) printDoc(d *Desktop) {
+	title := a.Title()
+	title = strings.TrimSuffix(title, " - 记事本")
+	title = strings.TrimSuffix(title, "*")
+	d.PrintText(title, strings.Join(a.lines, "\n"))
 }
 
 func (a *NotepadApp) insertText(s string) {

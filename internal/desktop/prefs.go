@@ -28,6 +28,9 @@ type desktopPrefs struct {
 	DisplayHeight   int      `json:"display_height,omitempty"`
 	DisplayRefresh  int      `json:"display_refresh,omitempty"`
 	DisplayRotation int      `json:"display_rotation,omitempty"`
+	A11yMagnifier    bool `json:"a11y_magnifier,omitempty"`
+	A11yLargeCursor  bool `json:"a11y_large_cursor,omitempty"`
+	A11yReduceMotion bool `json:"a11y_reduce_motion,omitempty"`
 }
 
 func (d *Desktop) loadPrefs() {
@@ -77,6 +80,9 @@ func (d *Desktop) loadPrefs() {
 	}
 	d.clock12 = p.Clock12
 	d.weekMonday = p.WeekMonday
+	d.a11yMagnifier = p.A11yMagnifier
+	d.a11yLargeCursor = p.A11yLargeCursor
+	d.a11yReduceMotion = p.A11yReduceMotion
 	if p.ClockZone != "" {
 		if loc, err := time.LoadLocation(p.ClockZone); err == nil {
 			d.clockLoc = loc
@@ -106,6 +112,9 @@ func (d *Desktop) savePrefs() {
 		DisplayHeight:   d.displayMode.Height,
 		DisplayRefresh:  d.displayMode.Refresh,
 		DisplayRotation: d.displayMode.Rotation,
+		A11yMagnifier:    d.a11yMagnifier,
+		A11yLargeCursor:  d.a11yLargeCursor,
+		A11yReduceMotion: d.a11yReduceMotion,
 	}
 	b, err := json.MarshalIndent(p, "", "  ")
 	if err != nil {
