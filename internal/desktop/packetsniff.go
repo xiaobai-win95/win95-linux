@@ -327,6 +327,9 @@ func (a *PacketSnifferApp) Paint(d *Desktop, w *Window, c *ui.Canvas, r ui.Rect)
 		fieldW -= hintW + 6
 	}
 	a.ifaceR = ui.Rect{fieldX, rowY, fieldW, 24}
+	if a.ifaceFocus {
+		d.imeFocus(w, a.ifaceR, a.insertIfaceText)
+	}
 	c.FillRect(a.ifaceR, ui.ColField)
 	c.Sunken(a.ifaceR)
 	drawPacketInput(c, f, a.ifaceR, a.iface, a.ifaceFocus, a.ifaceCaret, d.tr("例如 eth0"))
@@ -341,6 +344,9 @@ func (a *PacketSnifferApp) Paint(d *Desktop, w *Window, c *ui.Canvas, r ui.Rect)
 	f.Text(c, r.X+12, filterY+4, d.tr("过滤："), ui.ColText)
 	a.clearFilterBtn = ui.Rect{r.Right() - 96, filterY, 84, 24}
 	a.filterR = ui.Rect{r.X + 54, filterY, maxInt(80, a.clearFilterBtn.X-r.X-66), 24}
+	if a.filterFocus {
+		d.imeFocus(w, a.filterR, a.insertFilterText)
+	}
 	c.FillRect(a.filterR, ui.ColField)
 	c.Sunken(a.filterR)
 	drawPacketInput(c, f, a.filterR, string(a.filter), a.filterFocus, a.filterCaret, d.tr("协议 / IP / 端口 / 方向；留空为全部"))
@@ -712,6 +718,39 @@ func (a *PacketSnifferApp) Key(d *Desktop, w *Window, ev KeyEvent) bool {
 	a.scroll.Clamp()
 	d.Invalidate()
 	return true
+}
+
+// insertFilterText inserts IME-committed text into the packet filter field.
+func (a *PacketSnifferApp) insertFilterText(text string) {
+	for _, r := range []rune(text) {
+		if len(a.filter) >= 120 {
+			break
+		}
+		a.filter = append(a.filter, 0)
+		copy(a.filter[a.filterCaret+1:], a.filter[a.filterCaret:])
+		a.filter[a.filterCaret] = r
+		a.filterCaret++
+	}
+	a.rebuildVisible()
+	a.d.Invalidate()
+}
+
+// insertIfaceText inserts IME-committed text into the interface field.
+func (a *PacketSnifferApp) insertIfaceText(text string) {
+	runes := []rune(a.iface)
+	caret := clampInt(a.ifaceCaret, 0, len(runes))
+	for _, r := range []rune(text) {
+		if len(runes) >= 63 {
+			break
+		}
+		runes = append(runes, 0)
+		copy(runes[caret+1:], runes[caret:])
+		runes[caret] = r
+		caret++
+	}
+	a.iface = string(runes)
+	a.ifaceCaret = clampInt(caret, 0, len(runes))
+	a.d.Invalidate()
 }
 
 func packetEditKey(value *[]rune, caret *int, ev KeyEvent, limit int) bool {

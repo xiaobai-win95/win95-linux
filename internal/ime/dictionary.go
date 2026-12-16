@@ -1097,6 +1097,100 @@ windows95|windows95|10000
 作|zuo|7400
 坐|zuo|7600
 做|zuo|8000
+编码|bian ma|9600
+转换|zhuan huan|9600
+转换器|zhuan huan qi|9300
+乱码|luan ma|9500
+解码|jie ma|9300
+编码器|bian ma qi|9100
+十六进制|shi liu jin zhi|9000
+进制|jin zhi|8900
+文本|wen ben|9400
+字符|zi fu|9300
+字符集|zi fu ji|8900
+码点|ma dian|8500
+拼音|pin yin|9400
+候选|hou xuan|8800
+候选字|hou xuan zi|8400
+翻页|fan ye|8500
+账户|zhang hu|9300
+密码|mi ma|9500
+登录|deng lu|9500
+注销|zhu xiao|9000
+打印|da yin|9500
+打印机|da yin ji|9300
+辅助|fu zhu|9100
+无障碍|wu zhang ai|9000
+放大镜|fang da jing|9000
+对比度|dui bi du|8800
+沙盒|sha he|9200
+嵌套|qian tao|9000
+重命名|chong ming ming|9000
+双击|shuang ji|9000
+脚本|jiao ben|9000
+外部|wai bu|9100
+地址栏|di zhi lan|8800
+搜索|sou suo|9300
+查找|cha zhao|9200
+安装|an zhuang|9500
+卸载|xie zai|9000
+更新|geng xin|9400
+版本|ban ben|9300
+网络|wang luo|9400
+终端|zhong duan|9300
+记事本|ji shi ben|9300
+画图|hua tu|9000
+计算器|ji suan qi|9200
+设置|she zhi|9400
+主题|zhu ti|9000
+窗口|chuang kou|9300
+任务栏|ren wu lan|9000
+开始菜单|kai shi cai dan|9000
+屏幕|ping mu|9300
+截图|jie tu|9000
+剪贴板|jian tie ban|8800
+复制|fu zhi|9400
+粘贴|zhan tie|9300
+清空|qing kong|9000
+交换|jiao huan|9000
+结果|jie guo|9400
+警告|jing gao|9000
+提示|ti shi|9400
+错误|cuo wu|9400
+成功|cheng gong|9300
+完成|wan cheng|9400
+正在|zheng zai|9300
+已经|yi jing|9400
+可以|ke yi|9500
+不能|bu neng|9400
+谢谢|xie xie|9200
+再见|zai jian|9000
+您好|nin hao|9000
+帮助|bang zhu|9400
+关于|guan yu|9300
+确认|que ren|9300
+取消|qu xiao|9400
+确定|que ding|9400
+打开|da kai|9500
+关闭|guan bi|9400
+保存|bao cun|9400
+读取|du qu|9000
+写入|xie ru|9000
+桌面|zhuo mian|9400
+键盘|jian pan|9300
+鼠标|shu biao|9300
+电脑|dian nao|9400
+系统|xi tong|9500
+程序|cheng xu|9400
+软件|ruan jian|9400
+硬件|ying jian|9000
+简体|jian ti|8800
+繁体|fan ti|8800
+自动|zi dong|9400
+手动|shou dong|9000
+直接|zhi jie|9400
+提醒|ti xing|9000
+选择|xuan ze|9400
 `
 
 var builtinDictionary = parseDictionary(compactDictionary)

@@ -186,6 +186,9 @@ func (a *FileDialogApp) Paint(d *Desktop, w *Window, c *ui.Canvas, r ui.Rect) {
 	fy := r.Bottom() - 64
 	f.Text(c, r.X+8, fy+7, d.tr("文件名:"), ui.ColText)
 	a.nameR = ui.Rect{r.X + 54, fy + 3, r.W - 54 - 16, 25}
+	if a.focus == 1 {
+		d.imeFocus(w, a.nameR, a.insertText)
+	}
 	c.FillRect(a.nameR, ui.ColField)
 	c.Sunken(a.nameR)
 	txt := string(a.filename)
@@ -452,6 +455,18 @@ func (a *FileDialogApp) Key(d *Desktop, w *Window, ev KeyEvent) bool {
 		return true
 	}
 	return false
+}
+
+// insertText inserts IME-committed text into the filename field.
+func (a *FileDialogApp) insertText(text string) {
+	a.focus = 1
+	for _, r := range []rune(text) {
+		a.filename = append(a.filename, 0)
+		copy(a.filename[a.caret+1:], a.filename[a.caret:])
+		a.filename[a.caret] = r
+		a.caret++
+	}
+	a.d.Invalidate()
 }
 
 func (a *FileDialogApp) ensureSel() {

@@ -10,22 +10,61 @@ import (
 type pinyinState struct {
 	enabled    bool
 	owner      *Window
+	overlay    string
 	anchor     ui.Rect
 	insert     func(string)
 	engine     *ime.Engine
 	candidates []ime.Candidate
+	sel        int
 	rects      []ui.Rect
 	window     ui.Rect
 }
 
 func (d *Desktop) imeFocus(w *Window, anchor ui.Rect, insert func(string)) {
-	if d.ime.owner != w {
+	if d.ime.owner != w || d.ime.overlay != "" {
 		d.ime.engine = nil
 		d.ime.candidates = nil
+		d.ime.sel = 0
 	}
+	d.ime.overlay = ""
 	d.ime.owner = w
 	d.ime.anchor = anchor
 	d.ime.insert = insert
+}
+
+// imeFocusOverlay attaches the input method to a desktop-level overlay (for
+// example the spotlight search box) that is not backed by a Window.
+func (d *Desktop) imeFocusOverlay(name string, anchor ui.Rect, insert func(string)) {
+	if d.ime.overlay != name || d.ime.owner != nil {
+		d.ime.engine = nil
+		d.ime.candidates = nil
+		d.ime.sel = 0
+	}
+	d.ime.overlay = name
+	d.ime.owner = nil
+	d.ime.anchor = anchor
+	d.ime.insert = insert
+}
+
+func (d *Desktop) imeOverlayActive(name string) bool {
+	switch name {
+	case "spotlight":
+		return d.spotlight != nil && d.spotlight.active
+	}
+	return false
+}
+
+// imeBlur detaches the input method from w when its text field loses focus,
+// so typing letters no longer starts a composition in a hidden field.
+func (d *Desktop) imeBlur(w *Window) {
+	if w != nil && d.ime.owner == w {
+		d.ime.engine = nil
+		d.ime.candidates = nil
+		d.ime.sel = 0
+		d.ime.insert = nil
+		d.ime.owner = nil
+		d.ime.anchor = ui.Rect{}
+	}
 }
 
 func (d *Desktop) imeCurrent() *Window {
@@ -42,6 +81,7 @@ func (d *Desktop) imeComposing() bool {
 func (d *Desktop) imeCommit(text string) {
 	d.ime.engine = nil
 	d.ime.candidates = nil
+	d.ime.sel = 0
 	d.ime.rects = nil
 	d.ime.window = ui.Rect{}
 	if text != "" && d.ime.insert != nil {
@@ -57,19 +97,47 @@ func (d *Desktop) toggleIME() {
 	d.Invalidate()
 }
 
+func (d *Desktop) imeMoveSel(delta int) {
+	n := len(d.ime.candidates)
+	if n == 0 {
+		return
+	}
+	d.ime.sel = (d.ime.sel + delta + n) % n
+	d.Invalidate()
+}
+
 func (d *Desktop) imeHandle(ev KeyEvent) bool {
 	if ev.Ctrl && ev.Shift && !ev.Alt && (ev.Name == "Space" || ev.Rune == ' ') {
 		d.toggleIME()
 		return true
 	}
-	w := d.imeCurrent()
-	if !d.ime.enabled || w == nil || w.Minimized || d.ime.owner != w || d.ime.insert == nil || ev.Ctrl || ev.Alt {
+	if !d.ime.enabled || d.ime.insert == nil || ev.Ctrl || ev.Alt {
 		return false
+	}
+	if d.ime.overlay != "" {
+		if !d.imeOverlayActive(d.ime.overlay) {
+			return false
+		}
+	} else {
+		w := d.imeCurrent()
+		if w == nil || w.Minimized || d.ime.owner != w {
+			return false
+		}
 	}
 	composing := d.imeComposing()
 	if ev.Name == "Esc" && composing {
 		d.imeCommit("")
 		return true
+	}
+	if composing {
+		switch ev.Name {
+		case "Up":
+			d.imeMoveSel(-1)
+			return true
+		case "Down":
+			d.imeMoveSel(1)
+			return true
+		}
 	}
 	key := ""
 	switch ev.Name {
@@ -79,10 +147,22 @@ func (d *Desktop) imeHandle(ev KeyEvent) bool {
 		}
 	case "Space":
 		if composing {
+			if d.ime.sel > 0 {
+				if text := d.ime.engine.CommitCandidate(d.ime.sel); text != "" {
+					d.imeCommit(text)
+					return true
+				}
+			}
 			key = "Space"
 		}
 	case "Enter":
 		if composing {
+			if d.ime.sel > 0 {
+				if text := d.ime.engine.CommitCandidate(d.ime.sel); text != "" {
+					d.imeCommit(text)
+					return true
+				}
+			}
 			key = "Enter"
 		}
 	default:
@@ -111,6 +191,7 @@ func (d *Desktop) imeHandle(ev KeyEvent) bool {
 		return false
 	}
 	d.ime.candidates = result.Candidates
+	d.ime.sel = 0
 	if result.Committed != "" {
 		d.imeCommit(result.Committed)
 	}
@@ -150,7 +231,14 @@ func (d *Desktop) imeMouse(ev MouseEvent) bool {
 func (d *Desktop) drawIME(c *ui.Canvas) {
 	d.ime.rects = nil
 	d.ime.window = ui.Rect{}
-	if !d.ime.enabled || !d.imeComposing() || d.imeCurrent() != d.ime.owner {
+	if !d.ime.enabled || !d.imeComposing() {
+		return
+	}
+	if d.ime.overlay != "" {
+		if !d.imeOverlayActive(d.ime.overlay) {
+			return
+		}
+	} else if d.imeCurrent() != d.ime.owner {
 		return
 	}
 	f := ui.DefaultFont()
@@ -159,7 +247,7 @@ func (d *Desktop) drawIME(c *ui.Canvas) {
 	for _, candidate := range d.ime.candidates {
 		width += f.Width(candidate.Text) + 28
 	}
-	width = maxInt(120, minInt(width, d.W-8))
+	width = maxInt(150, minInt(width, d.W-8))
 	height := 50
 	x := maxInt(4, minInt(d.ime.anchor.X, d.W-width-4))
 	y := d.ime.anchor.Y - height - 4
@@ -171,7 +259,13 @@ func (d *Desktop) drawIME(c *ui.Canvas) {
 	c.FillRect(ui.Rect{r.X + 2, r.Y + 2, r.W, r.H}, ui.ColShadow)
 	c.FillRect(r, ui.ColFace)
 	c.Frame(r, ui.ColDark)
-	f.TextClip(c, r.X+6, r.Y+4, r.W-12, comp, ui.ColText)
+	hint := "↑↓ 选择 · Enter 确认"
+	if width-f.Width(comp)-18 >= f.Width(hint)+8 {
+		f.TextClip(c, r.X+6, r.Y+4, r.W-12-f.Width(hint)-6, comp, ui.ColText)
+		f.TextRight(c, r.Right()-6, r.Y+4, hint, ui.ColShadow)
+	} else {
+		f.TextClip(c, r.X+6, r.Y+4, r.W-12, comp, ui.ColText)
+	}
 	xx := r.X + 5
 	for i, candidate := range d.ime.candidates {
 		label := string(rune('1' + i))
@@ -184,9 +278,15 @@ func (d *Desktop) drawIME(c *ui.Canvas) {
 			break
 		}
 		cr := ui.Rect{xx, r.Y + 25, w, 20}
-		c.FillRect(cr, ui.ColField)
-		c.Frame(cr, ui.ColShadow)
-		f.Text(c, cr.X+4, cr.Y+3, label, ui.ColText)
+		if i == d.ime.sel {
+			c.FillRect(cr, ui.ColNavy)
+			c.Frame(cr, ui.ColDark)
+			f.Text(c, cr.X+4, cr.Y+3, label, ui.ColWhite)
+		} else {
+			c.FillRect(cr, ui.ColField)
+			c.Frame(cr, ui.ColShadow)
+			f.Text(c, cr.X+4, cr.Y+3, label, ui.ColText)
+		}
 		d.ime.rects = append(d.ime.rects, cr)
 		xx += w + 3
 	}

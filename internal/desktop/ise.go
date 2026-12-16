@@ -200,6 +200,17 @@ func (a *PShellISEApp) Paint(d *Desktop, w *Window, c *ui.Canvas, client ui.Rect
 		a.edit.Pos = 0
 	}
 	active := d.Active() == w
+	if active {
+		row := a.caretLn - a.edit.Pos
+		if row < 0 {
+			row = 0
+		}
+		if row >= rows {
+			row = rows - 1
+		}
+		anchor := ui.Rect{a.editTextR.X, a.editTextR.Y + row*16, a.editTextR.W, 16}
+		d.imeFocus(w, anchor, a.insertText)
+	}
 	for i := 0; i < rows; i++ {
 		ln := a.edit.Pos + i
 		if ln >= len(a.lines) {

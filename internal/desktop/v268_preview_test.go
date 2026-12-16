@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"win95linux/internal/encodingconv"
 	"win95linux/internal/ui"
 	"win95linux/internal/useracct"
 )
@@ -75,5 +76,20 @@ func TestV268Previews(t *testing.T) {
 	d.openUserAccounts()
 	d.Draw(c)
 	savePreview(t, c, "desk-preview-v268-useraccounts.png")
+
+	// Encoding converter (normal and garbled-warning states).
+	d.windows = nil
+	d.active = nil
+	enc := d.openEncodingConv()
+	enc.input = []rune("中文 UTF-16 测试")
+	enc.reconvert()
+	d.Draw(c)
+	savePreview(t, c, "desk-preview-v269-encodingconv.png")
+	enc.inFmt = indexOfFormat(enc.formats, encodingconv.HexUTF8)
+	enc.outFmt = indexOfFormat(enc.formats, encodingconv.Text)
+	enc.input = []rune("D6 D0 CE C4")
+	enc.reconvert()
+	d.Draw(c)
+	savePreview(t, c, "desk-preview-v269-encodingconv-warning.png")
 	_ = filepath.Join
 }

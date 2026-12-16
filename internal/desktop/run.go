@@ -50,6 +50,7 @@ func (a *RunDialogApp) Paint(d *Desktop, w *Window, c *ui.Canvas, r ui.Rect) {
 	a.fieldR = ui.Rect{r.X + 16, r.Y + 84, r.W - 32, 26}
 	c.FillRect(a.fieldR, ui.ColField)
 	c.Sunken(a.fieldR)
+	d.imeFocus(w, a.fieldR, a.insertText)
 	f.TextClip(c, a.fieldR.X+5, a.fieldR.Y+5, a.fieldR.W-10, string(a.value), ui.ColText)
 	before := string(a.value[:a.caret])
 	cx := a.fieldR.X + 5 + f.Width(before)
@@ -234,6 +235,19 @@ func (a *RunDialogApp) Key(d *Desktop, w *Window, ev KeyEvent) bool {
 		return true
 	}
 	return false
+}
+
+// insertText inserts IME-committed text into the command field.
+func (a *RunDialogApp) insertText(text string) {
+	for _, r := range []rune(text) {
+		a.value = append(a.value, 0)
+		copy(a.value[a.caret+1:], a.value[a.caret:])
+		a.value[a.caret] = r
+		a.caret++
+	}
+	a.hist = -1
+	a.err = ""
+	a.d.Invalidate()
 }
 
 func (a *RunDialogApp) Close() {}

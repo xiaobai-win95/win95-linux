@@ -103,6 +103,16 @@ func (a *FindApp) Paint(d *Desktop, w *Window, c *ui.Canvas, r ui.Rect) {
 	a.scopeR = ui.Rect{r.X + labelW, y, r.W - labelW - 12, 24}
 	a.drawField(c, f, a.scopeR, a.scope, a.scopeCaret, a.focus == 2)
 
+	if a.focus < 3 {
+		anchor := a.nameR
+		if a.focus == 1 {
+			anchor = a.contentR
+		} else if a.focus == 2 {
+			anchor = a.scopeR
+		}
+		d.imeFocus(w, anchor, a.insertText)
+	}
+
 	y += 32
 	a.recurseR = ui.Rect{r.X + labelW, y + 1, 13, 13}
 	ui.Checkbox(c, a.recurseR.X, a.recurseR.Y, a.recursive, true)
@@ -694,6 +704,26 @@ func (a *FindApp) Key(d *Desktop, w *Window, ev KeyEvent) bool {
 		return true
 	}
 	return false
+}
+
+// insertText inserts IME-committed text into the currently focused field.
+func (a *FindApp) insertText(text string) {
+	if a.focus >= 3 {
+		return
+	}
+	value, caret := &a.query, &a.queryCaret
+	if a.focus == 1 {
+		value, caret = &a.content, &a.contentCaret
+	} else if a.focus == 2 {
+		value, caret = &a.scope, &a.scopeCaret
+	}
+	for _, r := range []rune(text) {
+		*value = append(*value, 0)
+		copy((*value)[*caret+1:], (*value)[*caret:])
+		(*value)[*caret] = r
+		*caret++
+	}
+	a.d.Invalidate()
 }
 
 func (a *FindApp) Close() {

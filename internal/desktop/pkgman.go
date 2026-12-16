@@ -357,6 +357,7 @@ func (a *PkgManApp) Paint(d *Desktop, w *Window, c *ui.Canvas, r ui.Rect) {
 
 	f.Text(c, r.X+8, r.Y+9, "搜索:", ui.ColText)
 	a.inputR = ui.Rect{r.X + 46, r.Y + 6, r.W - 46 - 150, 22}
+	d.imeFocus(w, a.inputR, a.insertText)
 	c.FillRect(a.inputR, ui.ColField)
 	c.Sunken(a.inputR)
 	text := string(a.query)
@@ -817,6 +818,18 @@ func tailLines(s string, n int) []string {
 		lines = lines[len(lines)-n:]
 	}
 	return lines
+}
+
+// insertText inserts IME-committed text into the search box.
+func (a *PkgManApp) insertText(text string) {
+	for _, r := range []rune(text) {
+		a.query = append(a.query, 0)
+		copy(a.query[a.caret+1:], a.query[a.caret:])
+		a.query[a.caret] = r
+		a.caret++
+	}
+	a.focus = 1
+	a.d.Invalidate()
 }
 
 func errText(stderr string, err error) string {

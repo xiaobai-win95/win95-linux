@@ -216,6 +216,9 @@ func (a *HostDriveDialog) Paint(d *Desktop, w *Window, c *ui.Canvas, r ui.Rect) 
 
 	f.Text(c, r.X+16, r.Y+92, "宿主机路径:", ui.ColText)
 	a.pathR = ui.Rect{r.X + 16, r.Y + 106, r.W - 32, 24}
+	if a.focus == 1 {
+		d.imeFocus(w, a.pathR, a.insertPathText)
+	}
 	a.paintField(c, f, a.pathR, a.path, a.caret, a.focus == 1)
 	f.Text(c, r.X+16, r.Y+134, "提示：在 UTM 里先把 Mac 文件夹设为共享目录（VirtioFS/9p），再填写它在虚拟机中的挂载路径。", ui.ColShadow)
 
@@ -377,6 +380,18 @@ func (a *HostDriveDialog) Key(d *Desktop, w *Window, ev KeyEvent) bool {
 		return true
 	}
 	return false
+}
+
+// insertPathText inserts IME-committed text into the mount-path field.
+func (a *HostDriveDialog) insertPathText(text string) {
+	a.focus = 1
+	for _, r := range []rune(text) {
+		a.path = append(a.path, 0)
+		copy(a.path[a.caret+1:], a.path[a.caret:])
+		a.path[a.caret] = r
+		a.caret++
+	}
+	a.d.Invalidate()
 }
 
 func (a *HostDriveDialog) Close() {}

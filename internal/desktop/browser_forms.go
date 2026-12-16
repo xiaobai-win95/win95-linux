@@ -587,3 +587,42 @@ func (a *BrowserApp) keyToControl(ev KeyEvent, d *Desktop) bool {
 	}
 	return false
 }
+
+// insertControlText inserts text committed by the built-in Chinese input
+// method into the focused form control (input or textarea).
+func (a *BrowserApp) insertControlText(text string) {
+	n := a.focusNode
+	if n == nil || hasAttr(n, "disabled") || hasAttr(n, "readonly") {
+		return
+	}
+	val := []rune(controlValueOf(n))
+	if a.focusCaret > len(val) {
+		a.focusCaret = len(val)
+	}
+	if a.focusCaret < 0 {
+		a.focusCaret = 0
+	}
+	if a.focusSelAll {
+		a.focusSelAll = false
+		val = nil
+		a.focusCaret = 0
+	}
+	ins := []rune(text)
+	if maxLen, err := strconv.Atoi(attr(n, "maxlength")); err == nil && maxLen > 0 {
+		room := maxLen - len(val)
+		if room <= 0 {
+			return
+		}
+		if len(ins) > room {
+			ins = ins[:room]
+		}
+	}
+	if len(ins) == 0 {
+		return
+	}
+	val = append(val[:a.focusCaret], append(ins, val[a.focusCaret:]...)...)
+	a.focusCaret += len(ins)
+	setControlValueOf(n, string(val))
+	a.inputChanged()
+	a.d.Invalidate()
+}

@@ -690,7 +690,7 @@ func (a *NetworkCenterApp) startDNS(d *Desktop) {
 	d.Invalidate()
 }
 
-func (a *NetworkCenterApp) statusTabPaint(d *Desktop, c *ui.Canvas, f *ui.Font, r ui.Rect) {
+func (a *NetworkCenterApp) statusTabPaint(d *Desktop, w *Window, c *ui.Canvas, f *ui.Font, r ui.Rect) {
 	info := ui.Rect{r.X + 12, r.Y + 38, r.W - 24, 128}
 	c.FillRect(info, ui.ColField)
 	c.Sunken(info)
@@ -725,6 +725,7 @@ func (a *NetworkCenterApp) statusTabPaint(d *Desktop, c *ui.Canvas, f *ui.Font, 
 	rowY := info.Bottom() + 10
 	f.Text(c, r.X+12, rowY+4, "目标：", ui.ColText)
 	a.fieldR = ui.Rect{r.X + 58, rowY, r.W - 58 - 210, 24}
+	d.imeFocus(w, a.fieldR, a.insertText)
 	c.FillRect(a.fieldR, ui.ColField)
 	c.Sunken(a.fieldR)
 	if len(a.target) == 0 {
@@ -885,7 +886,7 @@ func (a *NetworkCenterApp) Paint(d *Desktop, w *Window, c *ui.Canvas, r ui.Rect)
 	if a.tab == 1 {
 		a.connsTabPaint(d, c, f, r)
 	} else {
-		a.statusTabPaint(d, c, f, r)
+		a.statusTabPaint(d, w, c, f, r)
 	}
 	bottom := ui.Rect{r.X, r.Bottom() - 22, r.W, 22}
 	c.FillRect(bottom, ui.ColFace)
@@ -1272,6 +1273,21 @@ func (a *NetworkCenterApp) Key(d *Desktop, w *Window, ev KeyEvent) bool {
 		return true
 	}
 	return false
+}
+
+// insertText inserts IME-committed text into the target field.
+func (a *NetworkCenterApp) insertText(text string) {
+	for _, r := range []rune(text) {
+		if len(a.target) >= 120 {
+			break
+		}
+		a.target = append(a.target, 0)
+		copy(a.target[a.caret+1:], a.target[a.caret:])
+		a.target[a.caret] = r
+		a.caret++
+	}
+	a.focus = true
+	a.d.Invalidate()
 }
 
 func (a *NetworkCenterApp) Close() {}

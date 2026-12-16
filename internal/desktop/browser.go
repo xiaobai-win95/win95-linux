@@ -1032,6 +1032,7 @@ type BrowserApp struct {
 	focusCaret  int
 	focusSelAll bool
 	formHover   *bControl
+	controlR    ui.Rect
 
 	imgMu      sync.Mutex
 	images     map[string]*bImage
@@ -1568,10 +1569,18 @@ func (a *BrowserApp) Paint(d *Desktop, w *Window, c *ui.Canvas, client ui.Rect) 
 			ui.ProgressBar(c, ui.Rect{inner.X + 20, inner.Y + 56, inner.W - 40, 14}, -1)
 		}
 	} else {
+		a.controlR = ui.Rect{}
 		a.paintDoc(c, f, doc, inner)
 	}
 
 	a.paintScrollbar(c, client)
+	if w != nil && !a.addrEditing {
+		if a.focusNode != nil && a.controlR.W > 0 {
+			d.imeFocus(w, a.controlR, a.insertControlText)
+		} else {
+			d.imeBlur(w)
+		}
+	}
 
 	a.statusR = ui.Rect{client.X, client.Bottom() - 22, client.W, 22}
 	c.FillRect(a.statusR, ui.ColFace)
@@ -1860,6 +1869,9 @@ func (a *BrowserApp) paintControl(c *ui.Canvas, f *ui.Font, ctrl *bControl, x, y
 		}
 		f.TextClip(c, tx, ty, r.W-6, label, col)
 	case "input", "textarea":
+		if a.focusNode == ctrl.node {
+			a.controlR = r
+		}
 		bg := ui.ColField
 		if ctrl.hasBg {
 			bg = ctrl.colBg

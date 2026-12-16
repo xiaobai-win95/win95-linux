@@ -65,10 +65,10 @@ func (d *Desktop) drawScene(c *ui.Canvas, withCursor bool) {
 		d.drawContext(c)
 	}
 	d.drawNotifications(c)
-	d.drawIME(c)
 	if d.spotlight != nil && d.spotlight.active {
 		d.spotlight.Paint(c)
 	}
+	d.drawIME(c)
 	d.drawFileDrag(c)
 	d.drawSoftKeyboard(c)
 	if withCursor {
@@ -830,6 +830,7 @@ func (d *Desktop) programEntries() []startEntry {
 		{id: "useraccounts", label: "用户账户与登录", icon: ui.IcoSetup, enabled: true, action: func() { d.openUserAccounts() }},
 		{id: "accessibility", label: "辅助功能（无障碍工具）", icon: ui.IcoSetup, enabled: true, action: func() { d.openAccessibility() }},
 		{id: "printcenter", label: "打印中心", icon: ui.IcoFile, enabled: true, action: func() { d.openPrintCenter() }},
+		{id: "encodingconv", label: "编码转换器", icon: ui.IcoFile, enabled: true, action: func() { d.openEncodingConv() }},
 		{sep: true},
 		{id: "notepad", label: d.tr("记事本"), icon: ui.IcoNotepad, enabled: true, action: func() { d.openNotepad("") }},
 		{id: "calc", label: d.tr("计算器"), icon: ui.IcoCalc, enabled: true, action: func() { d.openCalc() }},

@@ -250,6 +250,10 @@ func (a *PShellApp) Paint(d *Desktop, w *Window, c *ui.Canvas, client ui.Rect) {
 		}
 	}
 
+	if d.Active() == w {
+		anchor := ui.Rect{a.textR.X, a.textR.Bottom() - 16, a.textR.W, 16}
+		d.imeFocus(w, anchor, a.insertText)
+	}
 	if caretRow >= 0 && d.Active() == w && a.scroll.Pos == a.scroll.Max() {
 		visible := caretRow - a.scroll.Pos
 		if visible >= 0 && visible < a.scroll.Visible {

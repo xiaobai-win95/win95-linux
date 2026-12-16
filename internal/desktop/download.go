@@ -84,6 +84,9 @@ func (a *DownloaderApp) Paint(d *Desktop, w *Window, c *ui.Canvas, r ui.Rect) {
 	if !editing {
 		col = ui.ColShadow
 	}
+	if editing {
+		d.imeFocus(w, a.fieldR, a.insertText)
+	}
 	f.TextClip(c, a.fieldR.X+5, a.fieldR.Y+5, a.fieldR.W-10, string(a.value), col)
 	if editing {
 		before := string(a.value[:a.caret])
@@ -454,6 +457,18 @@ func (a *DownloaderApp) Key(d *Desktop, w *Window, ev KeyEvent) bool {
 		return true
 	}
 	return false
+}
+
+// insertText inserts IME-committed text into the URL field.
+func (a *DownloaderApp) insertText(text string) {
+	for _, r := range []rune(text) {
+		a.value = append(a.value, 0)
+		copy(a.value[a.caret+1:], a.value[a.caret:])
+		a.value[a.caret] = r
+		a.caret++
+	}
+	a.err = ""
+	a.d.Invalidate()
 }
 
 func (a *DownloaderApp) Close() {

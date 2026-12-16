@@ -347,6 +347,17 @@ func (s *SpotlightApp) Key(ev KeyEvent) bool {
 	return false
 }
 
+// insertText inserts IME-committed text into the search field.
+func (s *SpotlightApp) insertText(text string) {
+	for _, r := range []rune(text) {
+		s.query = append(s.query, 0)
+		copy(s.query[s.caret+1:], s.query[s.caret:])
+		s.query[s.caret] = r
+		s.caret++
+	}
+	s.queryChanged()
+}
+
 func (s *SpotlightApp) rowAt(x, y int) int {
 	if y < s.listR.Y {
 		return -1
@@ -433,6 +444,9 @@ func (s *SpotlightApp) Paint(c *ui.Canvas) {
 	ui.Button(c, s.closeR, "×", false, true)
 
 	s.fieldR = ui.Rect{r.X + 12, r.Y + 36, r.W - 24, 26}
+	if s.active {
+		s.d.imeFocusOverlay("spotlight", s.fieldR, s.insertText)
+	}
 	c.FillRect(s.fieldR, ui.ColField)
 	c.Sunken(s.fieldR)
 	f.TextClip(c, s.fieldR.X+6, s.fieldR.Y+5, s.fieldR.W-12, string(s.query), ui.ColText)

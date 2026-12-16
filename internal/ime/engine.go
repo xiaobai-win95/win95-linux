@@ -103,6 +103,18 @@ func (e *Engine) Handle(key string) Result {
 	return Result{}
 }
 
+// CommitCandidate commits the candidate at index (0-based) and clears the
+// composition. It returns "" when the index is out of range.
+func (e *Engine) CommitCandidate(index int) string {
+	candidates := e.Candidates()
+	if index < 0 || index >= len(candidates) {
+		return ""
+	}
+	text := candidates[index].Text
+	e.Clear()
+	return text
+}
+
 // Composition returns the raw keyboard spelling currently being edited.
 func (e *Engine) Composition() string {
 	return e.input
