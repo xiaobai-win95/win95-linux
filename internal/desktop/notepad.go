@@ -861,7 +861,7 @@ func (a *NotepadApp) moveVertical(dir int) {
 }
 
 func (a *NotepadApp) openDialog(d *Desktop) {
-	dir := "/root/文档"
+	dir := d.docDir()
 	if a.path != "" {
 		dir = filepath.Dir(a.path)
 	}
@@ -914,7 +914,7 @@ func (a *NotepadApp) saveThen(done func(bool)) {
 }
 
 func (a *NotepadApp) saveAs(done func(bool)) {
-	dir := "/root/文档"
+	dir := a.d.docDir()
 	name := "无标题.txt"
 	if a.path != "" {
 		dir = filepath.Dir(a.path)
@@ -993,7 +993,7 @@ func (a *NotepadApp) RequestClose(d *Desktop, w *Window) bool {
 func (a *NotepadApp) Close() {}
 
 func (a *NotepadApp) loadSample() {
-	a.SetContent("/root/文档/欢迎使用.txt", welcomeText)
+	a.SetContent(filepath.Join(a.d.docDir(), "欢迎使用.txt"), welcomeText)
 }
 
 const welcomeText = `欢迎使用 Windows 95 Linux！

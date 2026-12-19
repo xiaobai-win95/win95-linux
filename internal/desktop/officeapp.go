@@ -44,13 +44,13 @@ func (a *OfficeApp) Menus(d *Desktop, w *Window) []Menu {
 	return []Menu{
 		{Label: "文件(F)", Items: []MenuItem{
 			{Label: "打开文档(O)…", Enabled: true, Action: func() {
-				d.FileDialog(FileOpen, "/root/文档", "", func(path string, ok bool) {
+				d.FileDialog(FileOpen, d.docDir(), "", func(path string, ok bool) {
 					if ok {
 						d.openOfficeFile(path)
 					}
 				})
 			}},
-			{Label: "我的文档文件夹(D)", Enabled: true, Action: func() { d.openFiles("/root/文档") }},
+			{Label: "我的文档文件夹(D)", Enabled: true, Action: func() { d.openFiles(d.docDir()) }},
 			{Separator: true},
 			{Label: "关闭(X)", Enabled: true, Action: func() { d.CloseWindow(w) }},
 		}},
@@ -328,7 +328,7 @@ func (a *OfficeApp) Mouse(d *Desktop, w *Window, client ui.Rect, ev MouseEvent) 
 				}
 			case "@docs":
 				if a.btnDocs.Contains(ev.X, ev.Y) {
-					d.openFiles("/root/文档")
+					d.openFiles(d.docDir())
 				}
 			case "@close":
 				if a.btnClose.Contains(ev.X, ev.Y) {

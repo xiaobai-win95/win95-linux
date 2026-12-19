@@ -161,7 +161,7 @@ func (a *WineApp) runDialog(d *Desktop) {
 			IconWarning, []string{"确定"}, nil)
 		return
 	}
-	d.FileDialog(FileOpen, "/root", "", func(path string, ok bool) {
+	d.FileDialog(FileOpen, d.homeDir(), "", func(path string, ok bool) {
 		if ok {
 			d.openWineProgram(path)
 		}

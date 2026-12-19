@@ -48,7 +48,7 @@ type FileDialogApp struct {
 
 func (d *Desktop) FileDialog(mode FileMode, dir, name string, cb func(string, bool)) *Window {
 	if dir == "" {
-		dir = "/root/文档"
+		dir = d.docDir()
 	}
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 		dir = "/"

@@ -116,15 +116,16 @@ func (d *Desktop) dropFileDrag(x, y int) {
 // createDesktopShortcut links a file or folder onto the Win95 desktop. The
 // name keeps its extension so double-clicking opens it like the original.
 func (d *Desktop) createDesktopShortcut(path string) (string, error) {
-	if err := os.MkdirAll(shortcutsDir, 0o755); err != nil {
+	deskDir := d.desktopDir()
+	if err := os.MkdirAll(deskDir, 0o755); err != nil {
 		return "", err
 	}
 	base := filepath.Base(path)
 	ext := filepath.Ext(base)
 	stem := strings.TrimSuffix(base, ext)
 	stem = sanitizeShortcutName(stem + " - 快捷方式")
-	name := uniqueDesktopName(shortcutsDir, stem, ext)
-	target := filepath.Join(shortcutsDir, name)
+	name := uniqueDesktopName(deskDir, stem, ext)
+	target := filepath.Join(deskDir, name)
 	if err := os.Symlink(path, target); err != nil {
 		return "", err
 	}

@@ -54,6 +54,13 @@ func (d *Desktop) setupShell() {
 		{labelKey: "切换到 XFCE 桌面", label: d.tr("切换到 XFCE 桌面"), kind: ui.IcoSetup, key: "sys:xfce", action: func() { d.switchToXFCE() }},
 		{labelKey: "设置中心", label: d.tr("设置中心"), kind: ui.IcoSetup, key: "sys:settings", action: func() { d.openSettings() }},
 	}
+	if d.inSandbox() {
+		// 沙盒桌面：明确给出“共享文件夹”和沙盒自己的“我的文档”入口
+		d.icons = append(d.icons,
+			&desktopIcon{label: "共享文件夹", kind: ui.IcoFolder, key: "sys:share", action: func() { d.openFiles(sandboxShareDir()) }},
+			&desktopIcon{label: "我的文档", kind: ui.IcoFolder, key: "sys:docs", action: func() { d.openFiles(d.docDir()) }},
+		)
+	}
 	d.baseIcons = append([]*desktopIcon{}, d.icons...)
 	d.refreshShortcuts(true)
 }
@@ -161,7 +168,7 @@ func (d *Desktop) openTerminalCommand(title string, argv []string, cwd, key stri
 			}
 		}
 	}
-	a := newTerminalApp(d, termOptions{argv: argv, cwd: cwd}, title, key)
+	a := newTerminalApp(d, d.withSessionUser(termOptions{argv: argv, cwd: cwd}), title, key)
 	a.win = d.Open(a)
 	return a
 }
@@ -169,13 +176,13 @@ func (d *Desktop) openTerminalCommand(title string, argv []string, cwd, key stri
 // openTerminalAt starts a shell in the given directory.
 func (d *Desktop) openTerminalAt(path string) {
 	if st, err := os.Stat(path); err != nil || !st.IsDir() {
-		path = "/root"
+		path = d.sessionTermOptions().home
 	}
 	title := "终端"
 	if base := filepath.Base(path); base != "/" && base != "." {
 		title = "终端 - " + base
 	}
-	a := newTerminalApp(d, termOptions{cwd: path}, title, "")
+	a := newTerminalApp(d, d.withSessionUser(termOptions{cwd: path}), title, "")
 	a.win = d.Open(a)
 }
 

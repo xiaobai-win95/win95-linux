@@ -201,8 +201,8 @@ func (a *FileManagerApp) Menus(d *Desktop, w *Window) []Menu {
 
 	goItems := []MenuItem{
 		{Label: "我的电脑(C)", Action: func() { a.navigate(d, "") }},
-		{Label: "桌面(D)", Action: func() { a.navigate(d, "/root/桌面") }},
-		{Label: "我的文档(M)", Action: func() { a.navigate(d, "/root/文档") }},
+		{Label: "桌面(D)", Action: func() { a.navigate(d, d.desktopDir()) }},
+		{Label: "我的文档(M)", Action: func() { a.navigate(d, d.docDir()) }},
 		{Label: "回收站(R)", Action: func() { a.navigate(d, trashDir) }},
 	}
 	if fmArchInstalled() {
@@ -250,42 +250,52 @@ func (a *FileManagerApp) reload(keep bool) {
 	a.entries = nil
 	a.loadErr = ""
 	if a.path == "" {
-		a.entries = append(a.entries, fmEntry{name: "系统盘 (C:)", path: "/", isDir: true, kind: ui.IcoDrive, typ: "本地磁盘", virtual: true})
 		mapped := map[string]bool{}
-		for _, hd := range loadHostDrives() {
-			typ := "宿主机文件夹 → " + hd.Path
-			if st, err := os.Stat(hd.Path); err != nil || !st.IsDir() {
-				typ = "宿主机文件夹（路径当前不可用）"
+		if a.d.inSandbox() {
+			// 沙盒的“我的电脑”：只展示沙盒自己的家目录与共享文件夹，不列出宿主磁盘
+			a.entries = append(a.entries, fmEntry{name: "沙盒主目录", path: a.d.homeDir(), isDir: true, kind: ui.IcoDrive, typ: "独立家目录（沙盒）", virtual: true})
+		} else {
+			a.entries = append(a.entries, fmEntry{name: "系统盘 (C:)", path: "/", isDir: true, kind: ui.IcoDrive, typ: "本地磁盘", virtual: true})
+			for _, hd := range loadHostDrives() {
+				typ := "宿主机文件夹 → " + hd.Path
+				if st, err := os.Stat(hd.Path); err != nil || !st.IsDir() {
+					typ = "宿主机文件夹（路径当前不可用）"
+				}
+				a.entries = append(a.entries, fmEntry{
+					name: hd.Letter + ": 宿主机共享", path: hd.Path, isDir: true,
+					kind: ui.IcoDrive, typ: typ, virtual: true, hostLetter: hd.Letter,
+				})
+				mapped[hd.Path] = true
 			}
-			a.entries = append(a.entries, fmEntry{
-				name: hd.Letter + ": 宿主机共享", path: hd.Path, isDir: true,
-				kind: ui.IcoDrive, typ: typ, virtual: true, hostLetter: hd.Letter,
-			})
-			mapped[hd.Path] = true
 		}
 		for _, item := range []struct{ label, path string }{
-			{"我的文档", "/root/文档"},
-			{"下载", "/root/下载"},
-			{"桌面", "/root/桌面"},
+			{"我的文档", a.d.docDir()},
+			{"下载", a.d.downloadDir()},
+			{"桌面", a.d.desktopDir()},
 		} {
 			if st, err := os.Stat(item.path); err == nil && st.IsDir() {
 				a.entries = append(a.entries, fmEntry{name: item.label, path: item.path, isDir: true, kind: ui.IcoFolder, typ: "文件夹", virtual: true})
 			}
 		}
-		if fmArchInstalled() {
+		if a.d.inSandbox() {
+			a.entries = append(a.entries, fmEntry{name: "共享文件夹", path: nestedSandboxDir(), isDir: true, kind: ui.IcoFolder, typ: "与主桌面及其他沙盒互通", virtual: true})
+		}
+		if !a.d.inSandbox() && fmArchInstalled() {
 			a.entries = append(a.entries,
 				fmEntry{name: "Arch Linux 子系统", path: archRootDir, isDir: true, kind: ui.IcoDrive, typ: "glibc 子系统", virtual: true},
 				fmEntry{name: "Arch 子系统终端", path: "@archterm", kind: ui.IcoTerminal, typ: "程序", virtual: true},
 			)
 		}
-		for _, sh := range fmSharedMounts() {
-			if mapped[sh.mount] {
-				continue
+		if !a.d.inSandbox() {
+			for _, sh := range fmSharedMounts() {
+				if mapped[sh.mount] {
+					continue
+				}
+				a.entries = append(a.entries, fmEntry{
+					name: sh.label(), path: sh.mount, isDir: true, kind: ui.IcoDrive,
+					typ: "共享文件夹 (" + sh.fstype + ")", virtual: true,
+				})
 			}
-			a.entries = append(a.entries, fmEntry{
-				name: sh.label(), path: sh.mount, isDir: true, kind: ui.IcoDrive,
-				typ: "共享文件夹 (" + sh.fstype + ")", virtual: true,
-			})
 		}
 		a.entries = append(a.entries,
 			fmEntry{name: "终端", path: "@terminal", kind: ui.IcoTerminal, typ: "程序", virtual: true},
@@ -798,7 +808,7 @@ func (a *FileManagerApp) openTerminalHere(d *Desktop) {
 	dir := a.path
 	switch dir {
 	case "":
-		dir = "/root"
+		dir = d.homeDir()
 	case trashDir:
 		dir = "/tmp"
 	}

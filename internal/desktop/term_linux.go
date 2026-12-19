@@ -93,23 +93,31 @@ func startTerminalOpts(cols, rows int, opt termOptions) (*termProc, error) {
 	cmd.Stderr = slave
 	cmd.Dir = opt.cwd
 	if cmd.Dir == "" {
-		cmd.Dir = "/root"
+		cmd.Dir = sessionDefaultHome(opt.home)
 	}
 	if _, err := os.Stat(cmd.Dir); err != nil {
 		cmd.Dir = "/"
 	}
+	_, sessionVars := sessionEnv(opt.user, opt.home)
 	cmd.Env = []string{
 		"TERM=xterm-256color",
-		"HOME=/root",
 		"PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin",
 		"ENV=/etc/profile",
-		"PS1=\\033[1;32m\\u@win95\\033[0m:\\033[1;34m\\w\\033[0m\\$ ",
 		"HOSTNAME=win95",
 		"PWD=" + cmd.Dir,
 	}
+	cmd.Env = append(cmd.Env, sessionVars...)
 	cmd.Env = append(cmd.Env, currentLocaleEnv()...)
 	cmd.Env = append(cmd.Env, opt.env...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
+	// 普通用户登录后必须以该用户身份运行 shell，否则 whoami/id 仍然是 root。
+	if opt.uid > 0 && os.Geteuid() == 0 {
+		gid := opt.gid
+		if gid < 0 {
+			gid = opt.uid
+		}
+		cmd.SysProcAttr.Credential = &syscall.Credential{Uid: uint32(opt.uid), Gid: uint32(gid)}
+	}
 	if err := cmd.Start(); err != nil {
 		slave.Close()
 		master.Close()

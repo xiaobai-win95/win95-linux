@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -365,7 +366,7 @@ func (d *Desktop) menuEntries() []startEntry {
 		{sep: true},
 		{id: "newoffice", label: d.tr("新建 Office 文档(N)"), icon: ui.IcoOffice, enabled: true, action: func() { d.openOffice() }},
 		{id: "openoffice", label: d.tr("打开 Office 文档(O)…"), icon: ui.IcoOffice, enabled: true, action: func() {
-			d.FileDialog(FileOpen, "/root/文档", "", func(path string, ok bool) {
+			d.FileDialog(FileOpen, d.docDir(), "", func(path string, ok bool) {
 				if ok {
 					d.openOfficeFile(path)
 				}
@@ -838,7 +839,7 @@ func (d *Desktop) programEntries() []startEntry {
 		{id: "term", label: d.tr("终端"), icon: ui.IcoTerminal, enabled: true, action: func() { d.openTerminal() }},
 		{id: "pshell", label: "Windows PowerShell", icon: ui.IcoShell, enabled: true, action: func() { d.openPowerShell() }},
 		{id: "ise", label: "Windows PowerShell ISE", icon: ui.IcoISE, enabled: true, action: func() { d.openISE() }},
-		{id: "files", label: d.tr("文件管理器"), icon: ui.IcoFolder, enabled: true, action: func() { d.openFiles("/root") }},
+		{id: "files", label: d.tr("文件管理器"), icon: ui.IcoFolder, enabled: true, action: func() { d.openFiles(d.homeDir()) }},
 		{id: "archive", label: "万能压缩（ZIP / 7z / RAR / TAR）", icon: ui.IcoPackage, enabled: true, action: func() { d.openArchiveManager("") }},
 		{id: "browser", label: d.tr("网络浏览器"), icon: ui.IcoBrowser, enabled: true, action: func() { d.openBrowser("") }},
 		{id: "netcenter", label: "网络属性", icon: ui.IcoNetwork, enabled: true, action: func() { d.openNetworkCenter(0) }},
@@ -886,8 +887,8 @@ func (d *Desktop) programEntries() []startEntry {
 			{id: "term", label: "终端", icon: ui.IcoTerminal, enabled: true, action: func() { d.openTerminal() }},
 		}
 	}
-	if d.nested {
-		// Avoid recursive sandbox windows inside a nested system.
+	// v26.9：沙盒内部同样提供“嵌套系统”入口（可继续建下一层沙盒，最多 nestedMaxDepth 层）
+	if d.sandboxDepth >= nestedMaxDepth {
 		out := items[:0]
 		for _, it := range items {
 			if it.id == "nested-sandbox" {
@@ -907,12 +908,12 @@ func (d *Desktop) documentEntries() []startEntry {
 		}
 	}
 	return []startEntry{
-		{id: "welcome", label: "欢迎使用.txt", icon: ui.IcoText, enabled: true, action: func() { d.openNotepad("/root/文档/欢迎使用.txt") }},
-		{id: "plan", label: "工作计划.txt", icon: ui.IcoText, enabled: true, action: func() { d.openNotepad("/root/文档/工作计划.txt") }},
-		{id: "meeting", label: "会议记录.txt", icon: ui.IcoText, enabled: true, action: func() { d.openNotepad("/root/文档/会议记录.txt") }},
+		{id: "welcome", label: "欢迎使用.txt", icon: ui.IcoText, enabled: true, action: func() { d.openNotepad(filepath.Join(d.docDir(), "欢迎使用.txt")) }},
+		{id: "plan", label: "工作计划.txt", icon: ui.IcoText, enabled: true, action: func() { d.openNotepad(filepath.Join(d.docDir(), "工作计划.txt")) }},
+		{id: "meeting", label: "会议记录.txt", icon: ui.IcoText, enabled: true, action: func() { d.openNotepad(filepath.Join(d.docDir(), "会议记录.txt")) }},
 		{sep: true},
-		{id: "docsdir", label: "我的文档文件夹", icon: ui.IcoFolder, enabled: true, action: func() { d.openFiles("/root/文档") }},
-		{id: "dl", label: "下载文件夹", icon: ui.IcoDownload, enabled: true, action: func() { d.openFiles("/root/下载") }},
+		{id: "docsdir", label: "我的文档文件夹", icon: ui.IcoFolder, enabled: true, action: func() { d.openFiles(d.docDir()) }},
+		{id: "dl", label: "下载文件夹", icon: ui.IcoDownload, enabled: true, action: func() { d.openFiles(d.downloadDir()) }},
 	}
 }
 
@@ -926,7 +927,7 @@ func (d *Desktop) settingsEntries() []startEntry {
 		{id: "osk", label: d.tr("屏幕键盘") + "  Ctrl+Alt+K", icon: ui.IcoKeyboard, enabled: true, action: func() { d.toggleSoftKeyboard() }},
 		{id: "pkgman", label: "添加/删除软件", icon: ui.IcoPackage, enabled: true, action: func() { d.openPkgMan() }},
 		{id: "ota", label: "Windows 更新", icon: ui.IcoPackage, enabled: true, action: func() { d.openOTA() }},
-		{id: "files", label: d.tr("文件管理器"), icon: ui.IcoFolder, enabled: true, action: func() { d.openFiles("/root") }},
+		{id: "files", label: d.tr("文件管理器"), icon: ui.IcoFolder, enabled: true, action: func() { d.openFiles(d.homeDir()) }},
 		{sep: true},
 		{id: "x11proxy", label: "X11 嵌套代理", icon: ui.IcoComputer, enabled: true, action: func() { d.openX11Proxy("") }},
 		{id: "xfce-desktop", label: "切换到 XFCE 桌面", icon: ui.IcoSetup, enabled: true, action: func() { d.switchToXFCE() }},

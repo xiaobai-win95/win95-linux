@@ -230,7 +230,7 @@ func (d *Desktop) startMenuButtonItems() []ctxItem {
 			d.startHover = ""
 			d.Invalidate()
 		}},
-		{label: "资源管理器(X)", enabled: true, action: func() { d.openFiles("/root") }},
+		{label: "资源管理器(X)", enabled: true, action: func() { d.openFiles(d.homeDir()) }},
 		{label: "运行(R)…", enabled: true, action: func() { d.openRunDialog() }},
 		{sep: true},
 		{label: "关于本机(A)", enabled: true, action: func() { d.showAbout() }},
@@ -301,7 +301,7 @@ func (d *Desktop) exploreIcon(idx int) {
 	case ic.key == "sys:computer":
 		d.openFiles("")
 	case ic.key == "sys:docs":
-		d.openFiles("/root/文档")
+		d.openFiles(d.docDir())
 	case ic.key == "sys:recycle":
 		d.openRecycle()
 	}
@@ -320,12 +320,13 @@ func uniqueDesktopName(dir, base, ext string) string {
 
 func (d *Desktop) newDesktopFolder() {
 	d.closeContext()
-	if err := os.MkdirAll(shortcutsDir, 0o755); err != nil {
+	deskDir := d.desktopDir()
+	if err := os.MkdirAll(deskDir, 0o755); err != nil {
 		d.MessageBox("桌面", "无法访问桌面文件夹：\n"+err.Error(), IconError, []string{"确定"}, nil)
 		return
 	}
-	name := uniqueDesktopName(shortcutsDir, "新建文件夹", "")
-	path := filepath.Join(shortcutsDir, name)
+	name := uniqueDesktopName(deskDir, "新建文件夹", "")
+	path := filepath.Join(deskDir, name)
 	if err := os.Mkdir(path, 0o755); err != nil {
 		d.MessageBox("桌面", "无法新建文件夹：\n"+err.Error(), IconError, []string{"确定"}, nil)
 		return
@@ -339,12 +340,13 @@ func (d *Desktop) newDesktopFolder() {
 
 func (d *Desktop) newDesktopText() {
 	d.closeContext()
-	if err := os.MkdirAll(shortcutsDir, 0o755); err != nil {
+	deskDir := d.desktopDir()
+	if err := os.MkdirAll(deskDir, 0o755); err != nil {
 		d.MessageBox("桌面", "无法访问桌面文件夹：\n"+err.Error(), IconError, []string{"确定"}, nil)
 		return
 	}
-	name := uniqueDesktopName(shortcutsDir, "新建文本文档", ".txt")
-	path := filepath.Join(shortcutsDir, name)
+	name := uniqueDesktopName(deskDir, "新建文本文档", ".txt")
+	path := filepath.Join(deskDir, name)
 	if err := os.WriteFile(path, nil, 0o644); err != nil {
 		d.MessageBox("桌面", "无法新建文本文档：\n"+err.Error(), IconError, []string{"确定"}, nil)
 		return

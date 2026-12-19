@@ -250,7 +250,7 @@ func (a *Win11SandboxApp) runDialog(d *Desktop) {
 		d.MessageBox("Windows 11 沙盒", "沙盒尚未初始化。\n\n请先点击“安装/初始化”。", IconWarning, []string{"确定"}, nil)
 		return
 	}
-	d.FileDialog(FileOpen, "/root", "", func(path string, ok bool) {
+	d.FileDialog(FileOpen, d.homeDir(), "", func(path string, ok bool) {
 		if ok && path != "" {
 			a.runProgram(d, path)
 		}

@@ -13,29 +13,29 @@ import (
 var prefsPath = "/root/.config/win95/desktop.json"
 
 type desktopPrefs struct {
-	Background      int      `json:"background"`
-	SaverStyle      int      `json:"saver_style"`
-	SaverWait       int      `json:"saver_wait_minutes"`
-	RunHistory      []string `json:"run_history,omitempty"`
-	EULAAccepted    bool     `json:"eula_accepted,omitempty"`
-	Lang            string   `json:"language,omitempty"`
-	Theme           int      `json:"theme,omitempty"`
-	DateFmt         int      `json:"date_format,omitempty"`
-	Clock12         bool     `json:"clock_12h,omitempty"`
-	WeekMonday      bool     `json:"week_monday,omitempty"`
-	ClockZone       string   `json:"clock_zone,omitempty"`
-	DisplayWidth    int      `json:"display_width,omitempty"`
-	DisplayHeight   int      `json:"display_height,omitempty"`
-	DisplayRefresh  int      `json:"display_refresh,omitempty"`
-	DisplayRotation int      `json:"display_rotation,omitempty"`
-	A11yMagnifier    bool `json:"a11y_magnifier,omitempty"`
-	A11yLargeCursor  bool `json:"a11y_large_cursor,omitempty"`
-	A11yReduceMotion bool `json:"a11y_reduce_motion,omitempty"`
+	Background       int      `json:"background"`
+	SaverStyle       int      `json:"saver_style"`
+	SaverWait        int      `json:"saver_wait_minutes"`
+	RunHistory       []string `json:"run_history,omitempty"`
+	EULAAccepted     bool     `json:"eula_accepted,omitempty"`
+	Lang             string   `json:"language,omitempty"`
+	Theme            int      `json:"theme,omitempty"`
+	DateFmt          int      `json:"date_format,omitempty"`
+	Clock12          bool     `json:"clock_12h,omitempty"`
+	WeekMonday       bool     `json:"week_monday,omitempty"`
+	ClockZone        string   `json:"clock_zone,omitempty"`
+	DisplayWidth     int      `json:"display_width,omitempty"`
+	DisplayHeight    int      `json:"display_height,omitempty"`
+	DisplayRefresh   int      `json:"display_refresh,omitempty"`
+	DisplayRotation  int      `json:"display_rotation,omitempty"`
+	A11yMagnifier    bool     `json:"a11y_magnifier,omitempty"`
+	A11yLargeCursor  bool     `json:"a11y_large_cursor,omitempty"`
+	A11yReduceMotion bool     `json:"a11y_reduce_motion,omitempty"`
 }
 
 func (d *Desktop) loadPrefs() {
 	osSetLocale(d.lang)
-	b, err := os.ReadFile(prefsPath)
+	b, err := os.ReadFile(d.prefsFile())
 	if err != nil {
 		return
 	}
@@ -97,21 +97,21 @@ func (d *Desktop) loadPrefs() {
 
 func (d *Desktop) savePrefs() {
 	p := desktopPrefs{
-		Background:      d.background,
-		SaverStyle:      d.saverStyle,
-		SaverWait:       int(d.saverWait / time.Minute),
-		RunHistory:      append([]string{}, d.runHistory...),
-		EULAAccepted:    d.eulaAccepted,
-		Lang:            d.lang,
-		Theme:           d.theme,
-		DateFmt:         d.dateFmt,
-		Clock12:         d.clock12,
-		WeekMonday:      d.weekMonday,
-		ClockZone:       d.clockZone,
-		DisplayWidth:    d.displayMode.Width,
-		DisplayHeight:   d.displayMode.Height,
-		DisplayRefresh:  d.displayMode.Refresh,
-		DisplayRotation: d.displayMode.Rotation,
+		Background:       d.background,
+		SaverStyle:       d.saverStyle,
+		SaverWait:        int(d.saverWait / time.Minute),
+		RunHistory:       append([]string{}, d.runHistory...),
+		EULAAccepted:     d.eulaAccepted,
+		Lang:             d.lang,
+		Theme:            d.theme,
+		DateFmt:          d.dateFmt,
+		Clock12:          d.clock12,
+		WeekMonday:       d.weekMonday,
+		ClockZone:        d.clockZone,
+		DisplayWidth:     d.displayMode.Width,
+		DisplayHeight:    d.displayMode.Height,
+		DisplayRefresh:   d.displayMode.Refresh,
+		DisplayRotation:  d.displayMode.Rotation,
 		A11yMagnifier:    d.a11yMagnifier,
 		A11yLargeCursor:  d.a11yLargeCursor,
 		A11yReduceMotion: d.a11yReduceMotion,
@@ -120,17 +120,20 @@ func (d *Desktop) savePrefs() {
 	if err != nil {
 		return
 	}
-	if err := os.MkdirAll(filepath.Dir(prefsPath), 0o755); err != nil {
+	prefsFile := d.prefsFile()
+	if err := os.MkdirAll(filepath.Dir(prefsFile), 0o755); err != nil {
 		return
 	}
-	tmp := prefsPath + ".tmp"
+	tmp := prefsFile + ".tmp"
 	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
 		return
 	}
-	if err := os.Rename(tmp, prefsPath); err != nil {
+	if err := os.Rename(tmp, prefsFile); err != nil {
 		_ = os.Remove(tmp)
 	}
-	d.syncINIFromDesktop()
+	if !d.inSandbox() {
+		d.syncINIFromDesktop()
+	}
 }
 
 func (d *Desktop) addRunHistory(cmd string) {

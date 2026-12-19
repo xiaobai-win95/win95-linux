@@ -67,7 +67,7 @@ var ansiColors = []uint32{
 }
 
 func NewTerminalApp(d *Desktop) *TerminalApp {
-	return newTerminalApp(d, termOptions{}, "终端", "")
+	return newTerminalApp(d, d.sessionTermOptions(), "终端", "")
 }
 
 // newTerminalApp builds a terminal that either hosts an interactive shell or

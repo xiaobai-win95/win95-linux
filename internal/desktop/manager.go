@@ -8,6 +8,7 @@ import (
 
 	"win95linux/internal/lanshare"
 	"win95linux/internal/ui"
+	"win95linux/internal/useracct"
 	"win95linux/internal/vnc"
 )
 
@@ -119,6 +120,9 @@ type Desktop struct {
 	login       *loginOverlay
 	sessionUser string
 	nested      bool
+	// v26.9：嵌套沙盒的独立家目录与嵌套层级（宿主为 "" / 0）
+	sandboxRoot  string
+	sandboxDepth int
 
 	a11yMagnifier    bool
 	a11yLargeCursor  bool
@@ -135,7 +139,49 @@ type Desktop struct {
 	postQ  []func()
 }
 
+// sessionTermOptions 把当前登录用户注入终端选项：root 与退出登录时用 /root，
+// 普通用户用自己的家目录与用户名，避免登录后终端仍显示 root。
+func (d *Desktop) sessionTermOptions() termOptions {
+	var opt termOptions
+	if d != nil && d.sandboxRoot != "" {
+		// 沙盒终端的 HOME 指向沙盒自己的家目录，不再落到主桌面的 /root
+		opt.user, opt.home = "root", d.sandboxRoot
+		return opt
+	}
+	if d == nil || d.sessionUser == "" || d.sessionUser == "root" {
+		opt.user, opt.home = "root", "/root"
+		return opt
+	}
+	opt.user = d.sessionUser
+	opt.home = "/home/" + d.sessionUser
+	if u, ok, err := useracct.New(userAccountsRoot).Lookup(d.sessionUser); ok && err == nil {
+		if u.Home != "" {
+			opt.home = u.Home
+		}
+		opt.uid, opt.gid = u.UID, u.GID
+	}
+	return opt
+}
+
+// withSessionUser 为显式 argv/cwd 的终端补齐会话用户上下文。
+func (d *Desktop) withSessionUser(opt termOptions) termOptions {
+	s := d.sessionTermOptions()
+	if opt.user == "" {
+		opt.user = s.user
+	}
+	if opt.home == "" {
+		opt.home = s.home
+	}
+	return opt
+}
+
 func New(width, height int, mode Mode, host Host) *Desktop {
+	return newDesktop(width, height, mode, host, "", 0)
+}
+
+// newDesktop builds a desktop. sandboxRoot/sandboxDepth are non-empty only for
+// nested sandbox desktops (v26.9), which get an isolated home directory.
+func newDesktop(width, height int, mode Mode, host Host, sandboxRoot string, sandboxDepth int) *Desktop {
 	loc, err := time.LoadLocation("Asia/Shanghai")
 	if err != nil {
 		loc = time.Local
@@ -145,6 +191,8 @@ func New(width, height int, mode Mode, host Host) *Desktop {
 		H:                height,
 		Mode:             mode,
 		Host:             host,
+		sandboxRoot:      sandboxRoot,
+		sandboxDepth:     sandboxDepth,
 		displayMode:      DisplayMode{Width: width, Height: height, Refresh: 60},
 		displayRequested: DisplayMode{Width: width, Height: height, Refresh: 60},
 		MouseX:           width / 2,
@@ -174,7 +222,7 @@ func New(width, height int, mode Mode, host Host) *Desktop {
 	d.clock = d.formatClock(time.Now())
 	d.sampleSystem()
 	d.setupShell()
-	if mode == ModeDesktop {
+	if mode == ModeDesktop && sandboxRoot == "" {
 		d.initLoginIfNeeded()
 	}
 	if d.displayRequestedSet && d.displayRequested != d.displayMode && d.Host.SetDisplayMode != nil {
@@ -418,7 +466,8 @@ func (d *Desktop) Animate(now time.Time) {
 		d.Invalidate()
 		return
 	}
-	if d.saverStyle > 0 && !d.a11yReduceMotion && !d.lastInput.IsZero() && now.Sub(d.lastInput) >= d.saverWait {
+	// 沙盒桌面不自动启动屏保：避免沙盒看起来像“假死”，也避免白白占用渲染
+	if d.saverStyle > 0 && !d.nested && !d.a11yReduceMotion && !d.lastInput.IsZero() && now.Sub(d.lastInput) >= d.saverWait {
 		d.startSaver(now)
 		d.Invalidate()
 	}

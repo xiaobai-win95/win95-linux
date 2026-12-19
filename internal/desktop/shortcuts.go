@@ -316,8 +316,9 @@ func (d *Desktop) refreshShortcuts(force bool) {
 		return
 	}
 
+	deskDir := d.desktopDir()
 	var mod time.Time
-	if st, err := os.Stat(shortcutsDir); err == nil {
+	if st, err := os.Stat(deskDir); err == nil {
 		mod = st.ModTime()
 	}
 	if !force && !mod.IsZero() && mod.Equal(d.shortcutMod) {
@@ -331,7 +332,7 @@ func (d *Desktop) refreshShortcuts(force bool) {
 	}
 
 	icons := append([]*desktopIcon{}, d.baseIcons...)
-	ents, err := os.ReadDir(shortcutsDir)
+	ents, err := os.ReadDir(deskDir)
 	if err != nil {
 		d.icons = icons
 		d.selected = -1
@@ -344,7 +345,7 @@ func (d *Desktop) refreshShortcuts(force bool) {
 		if strings.HasPrefix(name, ".") {
 			continue
 		}
-		path := filepath.Join(shortcutsDir, name)
+		path := filepath.Join(deskDir, name)
 		label := name
 		kind := desktopFileIcon(name)
 		isDir := de.IsDir()

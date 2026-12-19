@@ -14,7 +14,7 @@ import (
 
 func (d *Desktop) ensureShare() (*lanshare.Server, error) {
 	if d.share == nil {
-		d.share = lanshare.New(dlFolder)
+		d.share = lanshare.New(d.downloadDir())
 	}
 	if d.share.Running() {
 		return d.share, nil
@@ -110,7 +110,7 @@ func (d *Desktop) shareTrayMenu() []ctxItem {
 				clipboardWrite(url)
 				d.Notify("局域网快传", "地址已复制："+url)
 			}},
-			ctxItem{label: "打开共享文件夹", icon: ui.IcoFolderOpen, enabled: true, action: func() { d.openFiles(dlFolder) }},
+			ctxItem{label: "打开共享文件夹", icon: ui.IcoFolderOpen, enabled: true, action: func() { d.openFiles(d.downloadDir()) }},
 			ctxItem{sep: true},
 			ctxItem{label: "停止共享服务", icon: ui.IcoNetwork, enabled: true, action: func() {
 				d.share.Stop()
@@ -212,7 +212,7 @@ func (a *ShareApp) Paint(d *Desktop, w *Window, c *ui.Canvas, r ui.Rect) {
 	infoY := a.qrR.Bottom() + 10
 	if a.mode == 0 {
 		uploads, last, _, upErr := a.srv.Stats()
-		info := fmt.Sprintf("共享文件夹：%s", dlFolder)
+		info := fmt.Sprintf("共享文件夹：%s", downloadDirFor(d))
 		f.TextClip(c, r.X+18, infoY, r.W-36, info, ui.ColText)
 		infoY += 18
 		if upErr != "" {

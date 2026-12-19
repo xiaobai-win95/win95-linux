@@ -558,7 +558,7 @@ func (a *PaintApp) open(d *Desktop) {
 	if a.win == nil {
 		return
 	}
-	d.FileDialog(FileOpen, "/root/图片", "", func(path string, ok bool) {
+	d.FileDialog(FileOpen, d.pictureDir(), "", func(path string, ok bool) {
 		if !ok || path == "" {
 			return
 		}
@@ -706,7 +706,7 @@ func (a *PaintApp) save(d *Desktop, saveAs bool) {
 		if a.path != "" {
 			name = filepath.Base(a.path)
 		}
-		d.FileDialog(FileSave, "/root/图片", name, func(path string, ok bool) {
+		d.FileDialog(FileSave, d.pictureDir(), name, func(path string, ok bool) {
 			if !ok || path == "" {
 				return
 			}

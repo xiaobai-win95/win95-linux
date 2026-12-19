@@ -131,7 +131,7 @@ func (a *RunDialogApp) setValue(s string) {
 }
 
 func (a *RunDialogApp) browseFile() {
-	a.d.FileDialog(FileOpen, "/root", "", func(path string, ok bool) {
+	a.d.FileDialog(FileOpen, a.d.homeDir(), "", func(path string, ok bool) {
 		if !ok {
 			return
 		}
@@ -252,13 +252,20 @@ func (a *RunDialogApp) insertText(text string) {
 
 func (a *RunDialogApp) Close() {}
 
-func expandRunPath(s string) string {
+func expandRunPath(s string) string { return expandRunPathIn("/root", s) }
+
+// expandRunPathIn resolves ~ and relative paths against home (the host /root
+// or the sandbox desktop's isolated home directory).
+func expandRunPathIn(home, s string) string {
+	if home == "" {
+		home = "/root"
+	}
 	s = strings.TrimSpace(strings.Trim(s, "\"'"))
 	if s == "~" {
-		return "/root"
+		return home
 	}
 	if strings.HasPrefix(s, "~/") {
-		return filepath.Join("/root", s[2:])
+		return filepath.Join(home, s[2:])
 	}
 	if filepath.IsAbs(s) {
 		return s
@@ -266,7 +273,7 @@ func expandRunPath(s string) string {
 	if _, err := os.Stat(s); err == nil {
 		return s
 	}
-	return filepath.Join("/root", s)
+	return filepath.Join(home, s)
 }
 
 func runURL(s string) (string, bool) {
@@ -329,9 +336,9 @@ func (d *Desktop) runCommand(input string) bool {
 		d.openTerminal()
 		return true
 	case "explorer", "files", "文件管理器":
-		p := "/root"
+		p := d.homeDir()
 		if arg != "" {
-			p = expandRunPath(arg)
+			p = expandRunPathIn(d.homeDir(), arg)
 			if st, err := os.Stat(p); err != nil || !st.IsDir() {
 				return false
 			}

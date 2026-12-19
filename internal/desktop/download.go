@@ -17,6 +17,15 @@ import (
 
 const dlFolder = "/root/下载"
 
+// downloadDirFor returns the download folder for a desktop: the sandbox home's
+// 下载 inside a sandbox, /root/下载 on the host.
+func downloadDirFor(d *Desktop) string {
+	if d != nil {
+		return d.downloadDir()
+	}
+	return dlFolder
+}
+
 type dlState int
 
 const (
@@ -73,7 +82,7 @@ func (a *DownloaderApp) Paint(d *Desktop, w *Window, c *ui.Canvas, r ui.Rect) {
 	f := ui.DefaultFont()
 	ui.DrawIcon32(c, ui.IcoDownload, r.X+18, r.Y+16, false)
 	f.TextBold(c, r.X+60, r.Y+20, "从 Internet 下载文件", ui.ColText)
-	f.Text(c, r.X+60, r.Y+40, "文件将保存到 "+dlFolder, ui.ColShadow)
+	f.Text(c, r.X+60, r.Y+40, "文件将保存到 "+downloadDirFor(d), ui.ColShadow)
 
 	f.Text(c, r.X+18, r.Y+70, "网址(U):", ui.ColText)
 	a.fieldR = ui.Rect{r.X + 18, r.Y + 90, r.W - 36, 27}
@@ -193,13 +202,14 @@ func (a *DownloaderApp) start() {
 		a.d.Invalidate()
 		return
 	}
-	if err := os.MkdirAll(dlFolder, 0o755); err != nil {
+	dir := downloadDirFor(a.d)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		a.err = "无法创建下载文件夹：" + err.Error()
 		a.d.Invalidate()
 		return
 	}
 	name := downloadFileName(u)
-	dest := uniqueDownloadPath(name)
+	dest := uniqueDownloadPathIn(dir, name)
 	ctx, cancel := context.WithCancel(context.Background())
 	a.ctx, a.cancel = ctx, cancel
 	a.dest = dest
@@ -231,17 +241,19 @@ func downloadFileName(u *url.URL) string {
 	return base
 }
 
-func uniqueDownloadPath(name string) string {
+func uniqueDownloadPath(name string) string { return uniqueDownloadPathIn(dlFolder, name) }
+
+func uniqueDownloadPathIn(dir, name string) string {
 	ext := filepath.Ext(name)
 	stem := strings.TrimSuffix(name, ext)
 	for i := 2; i < 10000; i++ {
-		candidate := filepath.Join(dlFolder, name)
+		candidate := filepath.Join(dir, name)
 		if _, err := os.Lstat(candidate); os.IsNotExist(err) {
 			return candidate
 		}
 		name = fmt.Sprintf("%s (%d)%s", stem, i, ext)
 	}
-	return filepath.Join(dlFolder, name)
+	return filepath.Join(dir, name)
 }
 
 func (a *DownloaderApp) worker(ctx context.Context, raw, dest string) {
@@ -348,7 +360,7 @@ func (a *DownloaderApp) worker(ctx context.Context, raw, dest string) {
 		a.speed = 0
 		a.status = fmt.Sprintf("下载完成：%s（%s）", filepath.Base(dest), sizeText(saved))
 		a.err = ""
-		a.d.Notify("下载完成", filepath.Base(dest)+" 已保存到 "+dlFolder)
+		a.d.Notify("下载完成", filepath.Base(dest)+" 已保存到 "+downloadDirFor(a.d))
 		a.d.Invalidate()
 	})
 }

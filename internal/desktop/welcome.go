@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"path/filepath"
 	"win95linux/internal/ui"
 )
 
@@ -174,7 +175,7 @@ func (a *welcomeApp) accept() {
 	}
 	a.d.Notify("Windows 95 Linux", "欢迎！许可协议已接受。")
 	n := NewNotepadApp(a.d, "")
-	n.SetContent("/root/文档/欢迎使用.txt", welcomeText)
+	n.SetContent(filepath.Join(a.d.docDir(), "欢迎使用.txt"), welcomeText)
 	nw := a.d.Open(n)
 	n.win = nw
 }

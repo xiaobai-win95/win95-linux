@@ -16,6 +16,16 @@ BOX64_TAG=v0.4.5-1
 BOX64_COMMIT=e99ca51299ec897e6a96da6d00983d90406a836f
 BOX64_SHA256=b92b91ad062568f280b449375ea9d6085bff13957285a3fc3b45cbd6d8fe210c
 BOX64_URL=https://codeload.github.com/ptitSeb/box64/tar.gz/$BOX64_COMMIT
+# 源码下载源（v26.9）：GitHub 直连失败时依次尝试镜像；每个文件都必须通过
+# BOX64_SHA256 与 gzip 完整性校验才会被使用。
+BOX64_URLS="
+https://codeload.github.com/ptitSeb/box64/tar.gz/$BOX64_COMMIT
+https://gh-proxy.com/https://github.com/ptitSeb/box64/archive/$BOX64_COMMIT.tar.gz
+https://ghfast.top/https://github.com/ptitSeb/box64/archive/$BOX64_COMMIT.tar.gz
+https://ghproxy.net/https://github.com/ptitSeb/box64/archive/$BOX64_COMMIT.tar.gz
+https://mirror.ghproxy.com/https://github.com/ptitSeb/box64/archive/$BOX64_COMMIT.tar.gz
+https://github.com/ptitSeb/box64/archive/$BOX64_COMMIT.tar.gz
+"
 WINE_LOCKDIR=/run/win95-wechat-wine.lock
 WINE_LOCKPID=/run/win95-wechat-wine.pid
 WINE_LOCK_OWNED=0

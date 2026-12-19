@@ -123,9 +123,9 @@ func (a *ImageViewerApp) reload() {
 }
 
 func (a *ImageViewerApp) openDialog(d *Desktop) {
-	dir := "/root/图片"
+	dir := d.pictureDir()
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
-		dir = "/root/下载"
+		dir = d.downloadDir()
 	}
 	d.FileDialog(FileOpen, dir, "", func(path string, ok bool) {
 		if !ok || path == "" {

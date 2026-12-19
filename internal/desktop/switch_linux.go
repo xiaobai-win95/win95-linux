@@ -137,6 +137,11 @@ func (d *Desktop) launchShortcut(execLine string, terminal bool) {
 // script runs inside a real terminal so its apk prompt and progress output
 // stay visible and interactive.
 func (d *Desktop) switchToXFCE() {
+	if d.inSandbox() {
+		d.MessageBox("切换到 XFCE 桌面",
+			"沙盒内不支持切换到 XFCE 桌面。\n\n切换会接管整块屏幕并关闭外层桌面，请在主桌面中使用此功能。", IconInfo, []string{"确定"}, nil)
+		return
+	}
 	if _, err := os.Stat("/usr/bin/switch-to-xfce"); err != nil {
 		d.MessageBox("切换到 XFCE 桌面",
 			"当前镜像缺少桌面切换组件（需要 v26.5 或更新）。", IconError, []string{"确定"}, nil)

@@ -139,6 +139,40 @@ wine_guest_timeout() {
 	timeout "$wgt_seconds" /bin/sh -c '. /usr/bin/win95-wechat-wine-common; wine_guest_command "$@"' sh "$wgt_exe" "$@"
 }
 
+box64_archive_valid() {
+	[ -f "$1" ] || return 1
+	[ "$(sha256sum "$1" 2>/dev/null | awk '{print $1}')" = "$BOX64_SHA256" ] || return 1
+	gzip -t "$1" >/dev/null 2>&1
+}
+
+# 依次尝试 BOX64_URLS 里的直连与镜像；只有 SHA256 与 gzip 校验通过才算成功
+download_box64_source() {
+	dbs_archive=$1
+	if box64_archive_valid "$dbs_archive"; then
+		log "cached Box64 source archive is valid"
+		return 0
+	fi
+	rm -f "$dbs_archive" "$dbs_archive.part"
+	for dbs_url in $BOX64_URLS; do
+		log "downloading $dbs_url"
+		if curl -fL --retry 2 --retry-delay 2 --connect-timeout 15 --max-time 300 \
+			--speed-time 60 --speed-limit 1024 \
+			-o "$dbs_archive.part" "$dbs_url" >>"$LOG" 2>&1; then
+			if box64_archive_valid "$dbs_archive.part"; then
+				mv -f "$dbs_archive.part" "$dbs_archive" || return 1
+				log "downloaded Box64 source from $dbs_url (sha256 ok)"
+				return 0
+			fi
+			log "archive from $dbs_url failed SHA256/gzip check, trying next source"
+		else
+			log "download failed from $dbs_url"
+		fi
+		rm -f "$dbs_archive.part"
+	done
+	rm -f "$dbs_archive.part"
+	return 1
+}
+
 install_box64() {
 	status set 8 "正在安装 X11、字体与校验工具…"
 	log "installing host runtime packages"
@@ -153,18 +187,9 @@ install_box64() {
 	else
 		status set 14 "正在准备 Box64 $BOX64_TAG 源码…"
 		archive=$CACHE/box64-$BOX64_COMMIT.tar.gz
-		actual=$(sha256sum "$archive" 2>/dev/null | awk '{print $1}')
-		if [ "$actual" != "$BOX64_SHA256" ]; then
-			rm -f "$archive"
-			log "downloading $BOX64_URL"
-			if ! curl -fL --retry 3 --connect-timeout 20 --speed-time 120 --speed-limit 1024 \
-				-o "$archive" "$BOX64_URL" >>"$LOG" 2>&1; then
-				fail "Box64 固定源码下载失败，详见 $LOG"
-			fi
+		if ! download_box64_source "$archive"; then
+			fail "Box64 固定源码下载失败（已尝试直连与全部镜像，均无法下载或校验失败），详见 $LOG"
 		fi
-		actual=$(sha256sum "$archive" 2>/dev/null | awk '{print $1}')
-		[ "$actual" = "$BOX64_SHA256" ] || fail "Box64 源码 SHA256 校验失败"
-		gzip -t "$archive" >>"$LOG" 2>&1 || fail "Box64 源码归档不完整"
 
 		status set 18 "正在编译 ARM64/musl Box64 DynaRec…"
 		rm -rf "$BUILD_ROOT"
@@ -179,13 +204,34 @@ install_box64() {
 			fail "Box64 临时编译依赖安装失败"
 		fi
 		BUILD_DEPS=1
-		if ! cmake -S "$src" -B "$BUILD_ROOT/build" \
-			-DARM_DYNAREC=ON -DNOGIT=1 -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-			-DCMAKE_INSTALL_PREFIX=/usr/local >>"$LOG" 2>&1; then
-			fail "Box64 CMake 配置失败，详见 $LOG"
+		# CMake 4 移除了对 cmake_minimum_required(<3.5) 的兼容，旧版 Box64 会配置失败，
+		# 这里显式放开策略下限；同时放宽 GCC 14/15 把隐式声明等默认当错误的限制。
+		cmake_flags="-DARM_DYNAREC=ON -DNOGIT=1 -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=/usr/local"
+		box64_cflags="-Wno-error -Wno-error=implicit-function-declaration -Wno-error=int-conversion -Wno-error=incompatible-pointer-types"
+		if ! cmake -S "$src" -B "$BUILD_ROOT/build" $cmake_flags \
+			-DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_C_FLAGS="$box64_cflags" >>"$LOG" 2>&1; then
+			log "cmake configure with CMAKE_POLICY_VERSION_MINIMUM failed, retrying without it"
+			rm -rf "$BUILD_ROOT/build"
+			if ! cmake -S "$src" -B "$BUILD_ROOT/build" $cmake_flags \
+				-DCMAKE_C_FLAGS="$box64_cflags" >>"$LOG" 2>&1; then
+				fail "Box64 CMake 配置失败，详见 $LOG"
+			fi
 		fi
-		if ! make -C "$BUILD_ROOT/build" -j2 >>"$LOG" 2>&1; then
-			fail "Box64 编译失败，详见 $LOG"
+		# 并行度按内存自适应：内存较小的虚拟机用 -j1，避免 cc1 被 OOM 杀掉被误报为编译错误
+		jobs=${WIN95_BOX64_JOBS:-}
+		if [ -z "$jobs" ]; then
+			mem_kb=$(awk '/MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null)
+			case "$mem_kb" in ''|*[!0-9]*) mem_kb=0 ;; esac
+			if [ "$mem_kb" -gt 0 ] && [ "$mem_kb" -lt 3500000 ]; then jobs=1; else jobs=2; fi
+		fi
+		case "$jobs" in ''|*[!0-9]*|0) jobs=1 ;; esac
+		if ! make -C "$BUILD_ROOT/build" -j"$jobs" >>"$LOG" 2>&1; then
+			if [ "$jobs" != 1 ]; then
+				log "make -j$jobs failed, retrying with -j1"
+				make -C "$BUILD_ROOT/build" -j1 >>"$LOG" 2>&1 || fail "Box64 编译失败（已重试 -j1），详见 $LOG"
+			else
+				fail "Box64 编译失败，详见 $LOG"
+			fi
 		fi
 		if ! make -C "$BUILD_ROOT/build" install >>"$LOG" 2>&1; then
 			fail "Box64 安装失败，详见 $LOG"
