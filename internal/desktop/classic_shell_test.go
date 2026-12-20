@@ -257,8 +257,17 @@ func TestClassicLaunchersList(t *testing.T) {
 	if !ok || g.kind != 0 {
 		t.Fatalf("unexpected games app %T", d.windows[0].App)
 	}
-	if len(g.items()) != 5 {
+	if len(g.items()) != 6 {
 		t.Fatalf("game count = %d", len(g.items()))
+	}
+	foundMC := false
+	for _, it := range g.items() {
+		if it.name == "MC龙之崛起" {
+			foundMC = true
+		}
+	}
+	if !foundMC {
+		t.Fatalf("games launcher is missing MC龙之崛起: %+v", g.items())
 	}
 	d.openOnlineServices()
 	o, ok := d.windows[1].App.(*launcherApp)

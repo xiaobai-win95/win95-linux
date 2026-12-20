@@ -17,3 +17,7 @@ assets/cache/*
 
 # 与 internal/ui/fontdata.bin 内容相同的生成副本
 assets/font/
+
+# game-v0.7 依赖与成品（成品由维护者自行上传 Release）
+game-v0.7/node_modules/
+game-v0.7/dist/

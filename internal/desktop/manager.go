@@ -92,6 +92,8 @@ type Desktop struct {
 	background   int
 	bgColor      uint32
 	bgColorSet   bool
+	bgCache      []uint32
+	bgCacheKey   bgCacheKey
 	runHistory   []string
 	eulaAccepted bool
 	shortcutMod  time.Time

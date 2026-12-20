@@ -1,0 +1,83 @@
+{
+  "name": "mc-dragon-rising",
+  "version": "0.7.0",
+  "productName": "MC龙之崛起",
+  "description": "MC龙之崛起 — 3D 中国古代经营沙盒游戏（v0.7）",
+  "main": "main.js",
+  "author": "Windows 95 Linux 产品团队",
+  "license": "Apache-2.0",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "server": "node server/server.js",
+    "build:win": "electron-builder --win --x64 --ia32",
+    "build:linux": "electron-builder --linux --x64 --arm64",
+    "build:mac": "electron-builder --mac --x64 --arm64",
+    "build:all": "electron-builder --win --linux --mac --x64 --arm64",
+    "pack": "electron-builder --dir"
+  },
+  "dependencies": {
+    "three": "0.158.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "electron": "45.8.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.win95linux.mcdragonrising",
+    "productName": "MC龙之崛起",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "src/**/*",
+      "vendor/**/*",
+      "assets/**/*",
+      "server/**/*",
+      "package.json"
+    ],
+    "win": {
+      "icon": "assets/icons/icon.png",
+      "target": [
+        { "target": "nsis", "arch": ["x64", "ia32"] },
+        { "target": "portable", "arch": ["x64"] }
+      ],
+      "artifactName": "MC龙之崛起-v0.7-Windows-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+    "linux": {
+      "icon": "assets/icons/icon.png",
+      "target": [
+        { "target": "AppImage", "arch": ["x64", "arm64"] },
+        { "target": "deb", "arch": ["x64", "arm64"] },
+        { "target": "tar.gz", "arch": ["x64", "arm64"] }
+      ],
+      "category": "Game",
+      "artifactName": "MC龙之崛起-v0.7-Linux-${arch}.${ext}"
+    },
+    "mac": {
+      "icon": "assets/icons/icon.png",
+      "target": [
+        { "target": "dmg", "arch": ["x64", "arm64"] },
+        { "target": "zip", "arch": ["arm64"] }
+      ],
+      "category": "public.app-category.games",
+      "artifactName": "MC龙之崛起-v0.7-macOS-${arch}.${ext}"
+    },
+    "extraResources": [
+      { "from": "vendor", "to": "vendor" },
+      { "from": "assets", "to": "assets" },
+      { "from": "server", "to": "server" }
+    ]
+  }
+}

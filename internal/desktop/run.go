@@ -364,6 +364,9 @@ func (d *Desktop) runCommand(input string) bool {
 	case "blockworld", "minecraft", "方块世界":
 		d.openBlockWorld()
 		return true
+	case "mcdragon", "mc-dragon-rising", "mc龙之崛起", "龙之崛起":
+		d.openMCGame()
+		return true
 	case "pshell", "powershell", "powershell.exe":
 		d.openPowerShell()
 		return true

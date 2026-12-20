@@ -15,9 +15,32 @@ var backgroundStyles = []string{
 	"石板灰",
 }
 
+// bgCacheKey 标识一份缓存的桌面背景：尺寸、样式、主题（调色板）任一变化都要重算。
+type bgCacheKey struct {
+	w, h, style, theme int
+}
+
 func (d *Desktop) drawDesktopBackground(c *ui.Canvas) {
 	if d.bgColorSet {
 		c.FillRect(ui.Rect{0, 0, c.W, c.H}, d.bgColor)
+		return
+	}
+	// v26.9 优化：桌面背景（尤其是默认的抖动纹理）每次整屏重绘都要逐像素重算，
+	// 这里按 尺寸/样式/主题 缓存一份，命中时直接整块拷贝。桌面每秒都会因任务栏
+	// 系统监视器或鼠标移动触发重绘，缓存后背景绘制从约 39 万次 Set 降为一次 copy。
+	if c.Stride == c.W && c.W > 0 && c.H > 0 {
+		key := bgCacheKey{w: c.W, h: c.H, style: d.background, theme: d.theme}
+		if d.bgCache != nil && d.bgCacheKey == key && len(d.bgCache) == c.W*c.H {
+			copy(c.Pix[:c.W*c.H], d.bgCache)
+			return
+		}
+		drawBackgroundRect(c, ui.Rect{0, 0, c.W, c.H}, d.background)
+		if len(c.Pix) >= c.W*c.H {
+			buf := make([]uint32, c.W*c.H)
+			copy(buf, c.Pix[:c.W*c.H])
+			d.bgCache = buf
+			d.bgCacheKey = key
+		}
 		return
 	}
 	drawBackgroundRect(c, ui.Rect{0, 0, c.W, c.H}, d.background)

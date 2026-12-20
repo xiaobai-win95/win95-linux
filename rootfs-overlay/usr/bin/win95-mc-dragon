@@ -1,0 +1,143 @@
+#!/bin/sh
+# MC龙之崛起 v0.7 启动器（Windows 95 Linux 26.9 起内置入口）
+#
+# 游戏本体是 Electron（glibc）程序。Windows 95 Linux 桌面运行在 Alpine（musl）
+# 上，不能直接运行 glibc 的 Electron，因此这里把游戏放进 Arch Linux ARM
+# （glibc）子系统 /opt/archlinux 里运行，并显示在「X11 嵌套代理」窗口中
+# （DISPLAY=:1，由桌面启动本脚本时传入）。
+#
+# 查找顺序：
+#   1. 已解压的游戏目录：/opt/game-v0.7、/root/游戏/game-v0.7、
+#      /root/下载/game-v0.7、/root/桌面/game-v0.7、/root/game-v0.7；
+#   2. 未找到目录时，在 /root/下载、/root/桌面、/root/共享、/opt 中查找
+#      安装包 MC龙之崛起-v0.7-Linux-arm64.tar.gz 并解压到 /opt/game-v0.7。
+# 首次运行会自动安装 Arch Linux ARM 子系统（约 800MB）与 Electron 依赖。
+
+ARCH_ROOT=/opt/archlinux
+GAME_DIR=/opt/game-v0.7
+GAME_BIN=mc-dragon-rising
+GAME_TAR_GLOB="*v0.7*Linux*arm64*.tar.gz"
+CHROOT_GAME_DIR=/opt/game-v0.7
+CHROOT_DIR="$ARCH_ROOT$CHROOT_GAME_DIR"
+LOG=/tmp/win95-mc-dragon.log
+PACMAN_LOG=/tmp/win95-mc-dragon-pacman.log
+STATUS=/usr/bin/win95-install-status
+TITLE="MC龙之崛起"
+
+mkdir -p /tmp 2>/dev/null || true
+: >>"$LOG" 2>/dev/null || true
+
+log() { printf '%s %s\n' "$(date '+%F %T')" "$*" >>"$LOG" 2>/dev/null; }
+status() { [ -x "$STATUS" ] && "$STATUS" "$@" >/dev/null 2>&1; }
+fail() {
+	log "FAILED: $1"
+	status fail "$1"
+	printf 'win95-mc-dragon: %s\n' "$1" >&2
+	exit 1
+}
+
+valid_game_dir() {
+	[ -n "$1" ] || return 1
+	[ -f "$1/resources/app/index.html" ] || return 1
+	[ -x "$1/$GAME_BIN" ] || [ -x "$1/启动MC龙之崛起.sh" ] || return 1
+	return 0
+}
+
+find_game_dir() {
+	for dir in /opt/game-v0.7 "/root/游戏/game-v0.7" "/root/下载/game-v0.7" "/root/桌面/game-v0.7" /root/game-v0.7; do
+		if valid_game_dir "$dir"; then
+			printf '%s\n' "$dir"
+			return 0
+		fi
+	done
+	return 1
+}
+
+find_game_tarball() {
+	for dir in "/root/下载" "/root/桌面" "/root/共享" /opt; do
+		for f in "$dir"/$GAME_TAR_GLOB; do
+			if [ -f "$f" ]; then
+				printf '%s\n' "$f"
+				return 0
+			fi
+		done
+	done
+	return 1
+}
+
+[ "$(id -u)" = "0" ] || fail "需要以 root 身份运行（请在 Win95 桌面中启动）。"
+
+FOUND_DIR=$(find_game_dir || true)
+if [ -z "$FOUND_DIR" ]; then
+	TARBALL=$(find_game_tarball || true)
+	if [ -z "$TARBALL" ]; then
+		fail "未找到 MC龙之崛起 v0.7（Linux ARM64 版）。请把 MC龙之崛起-v0.7-Linux-arm64.tar.gz 放到 /root/下载 后重试。"
+	fi
+	status begin "$TITLE" "正在解压安装包…"
+	log "extracting $TARBALL -> $GAME_DIR"
+	mkdir -p "$GAME_DIR" || fail "无法创建 $GAME_DIR"
+	if ! tar -xzf "$TARBALL" -C "$GAME_DIR" >>"$LOG" 2>&1; then
+		fail "解压失败：$TARBALL（详见 $LOG）"
+	fi
+	# 兼容包内多一层 game-v0.7/ 目录的打包方式
+	if ! valid_game_dir "$GAME_DIR" && valid_game_dir "$GAME_DIR/game-v0.7"; then
+		mv "$GAME_DIR" "$GAME_DIR.inner" 2>/dev/null || true
+		mv "$GAME_DIR.inner/game-v0.7" "$GAME_DIR" 2>/dev/null || true
+		rm -rf "$GAME_DIR.inner" 2>/dev/null || true
+	fi
+	valid_game_dir "$GAME_DIR" || fail "安装包内容不完整（缺少 $GAME_BIN 或 resources/app/index.html）"
+	FOUND_DIR="$GAME_DIR"
+fi
+GAME_DIR="$FOUND_DIR"
+log "game dir: $GAME_DIR"
+
+status begin "$TITLE" "正在准备 glibc 运行环境…"
+
+if [ ! -x "$ARCH_ROOT/usr/bin/pacman" ]; then
+	status set 15 "正在安装 Arch Linux ARM（glibc）子系统，约 800MB，仅首次…"
+	log "Arch Linux ARM not installed, bootstrapping"
+	WIN95_INSTALL_TITLE="$TITLE" /usr/bin/win95-arch-bootstrap >>"$LOG" 2>&1 ||
+		fail "Arch Linux ARM 子系统安装失败，详见 /var/log/win95-arch-bootstrap.log"
+fi
+[ -x "$ARCH_ROOT/usr/bin/pacman" ] || fail "Arch Linux ARM 子系统不可用（$ARCH_ROOT/usr/bin/pacman 不存在）"
+
+# 把游戏复制进 Arch 子系统（宿主 /opt 不在 chroot 内）
+status set 58 "正在把游戏文件复制到 glibc 子系统…"
+if ! valid_game_dir "$CHROOT_DIR" || [ "$GAME_DIR/resources/app/index.html" -nt "$CHROOT_DIR/resources/app/index.html" ]; then
+	log "syncing game files into $CHROOT_DIR"
+	mkdir -p "$CHROOT_DIR" || fail "无法创建 $CHROOT_DIR"
+	cp -a "$GAME_DIR/." "$CHROOT_DIR/" >>"$LOG" 2>&1 || fail "复制游戏文件失败（磁盘空间不足？详见 $LOG）"
+	rm -f "$CHROOT_DIR/.win95-deps-ok"
+fi
+chmod +x "$CHROOT_DIR/$GAME_BIN" 2>/dev/null || true
+
+# 首次运行安装 Electron 运行库（GTK3 / NSS / ALSA 等）
+if [ ! -f "$CHROOT_DIR/.win95-deps-ok" ]; then
+	status set 72 "正在安装 Electron 运行依赖（GTK3 / NSS / ALSA 等）…"
+	log "installing Electron runtime packages with pacman"
+	if ! /usr/bin/win95-arch-run /usr/bin/pacman -Sy --noconfirm --needed \
+		gtk3 nss alsa-lib libxss libxcomposite libxdamage libxrandr libgbm \
+		libxtst at-spi2-core cups libdrm libxkbcommon mesa >>"$PACMAN_LOG" 2>&1; then
+		fail "Electron 运行依赖安装失败，详见 $PACMAN_LOG"
+	fi
+	: >"$CHROOT_DIR/.win95-deps-ok"
+fi
+
+[ -n "$DISPLAY" ] || fail "没有 X11 显示（请从 Win95 桌面的「游戏 → MC龙之崛起」启动）。"
+
+status set 95 "正在启动 MC龙之崛起…"
+log "launching $CHROOT_GAME_DIR/$GAME_BIN on DISPLAY=$DISPLAY"
+status done "MC龙之崛起 已启动"
+
+# Xvfb 没有 GPU，用 SwiftShader 软件渲染 WebGL；chroot 内以 root 运行，
+# 需要 --no-sandbox。退出后脚本结束，X11 代理窗口保留最后一帧。
+exec /usr/bin/win95-arch-run /usr/bin/env \
+	DISPLAY="$DISPLAY" \
+	HOME=/root \
+	XDG_RUNTIME_DIR=/run/user/0 \
+	XDG_SESSION_TYPE=x11 \
+	ELECTRON_OZONE_PLATFORM_HINT=x11 \
+	LIBGL_ALWAYS_SOFTWARE=1 \
+	"$CHROOT_GAME_DIR/$GAME_BIN" \
+	--no-sandbox --disable-gpu-sandbox --disable-dev-shm-usage \
+	--enable-unsafe-swiftshader --ignore-gpu-blocklist

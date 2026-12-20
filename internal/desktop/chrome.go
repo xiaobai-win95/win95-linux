@@ -724,7 +724,7 @@ func (d *Desktop) subEntry(id string) *startEntry {
 
 func (d *Desktop) showAbout() {
 	d.MessageBox("关于 Windows 95 Linux",
-		"Windows 95 Linux 中文版\n版本 26.8 · ARM64 / UEFI\n\n"+
+		"Windows 95 Linux 中文版\n版本 26.9 · ARM64 / UEFI\n\n"+
 			"嵌套系统与 Windows 95 Linux 沙盒：在窗口内运行第二套完整桌面，\n"+
 			"可随时重启或重置，输入输出完全独立。\n"+
 			"安装器可创建多个普通用户、设置普通用户与 root 密码、开启启动登录界面；\n"+
@@ -862,6 +862,7 @@ func (d *Desktop) programEntries() []startEntry {
 		{id: "sol", label: d.tr("纸牌"), icon: ui.IcoCards, enabled: true, action: func() { d.openSolitaire() }},
 		{id: "mines", label: d.tr("扫雷"), icon: ui.IcoMine, enabled: true, action: func() { d.openMines() }},
 		{id: "blockworld", label: d.tr("方块世界 95"), icon: ui.IcoGame, enabled: true, action: func() { d.openBlockWorld() }},
+		{id: "mcdragon", label: "MC龙之崛起", icon: ui.IcoGame, enabled: true, action: func() { d.openMCGame() }},
 		{id: "pinball", label: d.tr("三维弹球"), icon: ui.IcoGame, enabled: true, action: func() { d.openPinball() }},
 		{id: "doom", label: "DOOM 95（光线投射）", icon: ui.IcoMaze, enabled: true, action: func() { d.openDoom() }},
 		{id: "paint", label: d.tr("画图"), icon: ui.IcoPaint, enabled: true, action: func() { d.openPaint() }},

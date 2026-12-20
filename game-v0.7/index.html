@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>MC龙之崛起 v0.7</title>
+<link rel="stylesheet" href="src/css/style.css">
+</head>
+<body>
+<div id="app">
+  <div id="viewport"></div>
+
+  <!-- 顶部状态栏 -->
+  <div id="topbar" class="hud">
+    <div class="brand">MC龙之崛起 <span class="ver">v0.7</span></div>
+    <div class="stat"><span class="ico">银</span><b id="stat-silver">0</b><small>两</small></div>
+    <div class="stat"><span class="ico">入</span><b id="stat-income">+0/秒</b></div>
+    <div class="stat"><span class="ico">人</span><b id="stat-pop">0</b><small>口</small></div>
+    <div class="stat"><span class="ico">图</span><b id="stat-map">江南水乡</b></div>
+    <div class="stat net"><span class="ico">联</span><b id="stat-net">离线</b></div>
+    <div class="stat hide-narrow"><span class="ico">税</span><b id="stat-tax">中税</b></div>
+    <div class="stat hide-narrow"><span class="ico">悦</span><b id="stat-happy">100%</b></div>
+    <div id="buffs"></div>
+    <div class="spacer"></div>
+    <button id="btn-menu" class="tb" title="游戏菜单">菜单</button>
+    <button id="btn-pause" class="tb" title="暂停 / 继续（P）">暂停</button>
+    <button id="btn-save" class="tb" title="存档 / 读档（Ctrl+S）">存档</button>
+    <button id="btn-net" class="tb">联机</button>
+    <button id="btn-mc" class="tb tb-mc" title="检测本机 Minecraft，选择版本打开">Minecraft</button>
+    <button id="btn-help" class="tb">帮助</button>
+    <button id="btn-about" class="tb">关于</button>
+  </div>
+
+  <!-- 左侧营造面板 -->
+  <div id="buildpanel" class="hud panel">
+    <div class="panel-title">营造 · 按 1-9 选择</div>
+    <div id="buildcats" class="buildcats"></div>
+    <div id="buildlist"></div>
+    <button id="btn-remove" class="toolbtn">拆除工具（X）</button>
+    <div class="panel-foot">道路连通建筑才产出 · R 旋转 · 右键取消</div>
+  </div>
+
+  <!-- 右侧：舆图 + 目标 + 需求 + 任务 + 案件 + 游戏日志 -->
+  <div id="rightcol" class="hud">
+    <div id="goalpanel" class="panel">
+      <div class="panel-title">目标 🎯 <span id="goal-count">0/13</span></div>
+      <div id="goallist"></div>
+    </div>
+    <div id="needpanel" class="panel">
+      <div class="panel-title">居民 · 衣食住行玩乐水</div>
+      <div id="needlist"></div>
+    </div>
+    <div id="wonderpanel" class="panel">
+      <div class="panel-title">奇迹建筑</div>
+      <div id="wonderlist"></div>
+    </div>
+    <div id="casepanel" class="panel">
+      <div class="panel-title">案件簿</div>
+      <div id="caselist"></div>
+    </div>
+    <div id="mappanel" class="panel">
+      <div class="panel-title">舆图 · 传送门</div>
+      <div id="maplist"></div>
+      <div class="panel-foot">传送门 750 两 · 点击牌坊或此处前往</div>
+    </div>
+
+    <div id="questpanel" class="panel">
+      <div class="panel-title">城中任务</div>
+      <div id="questbox"></div>
+    </div>
+
+    <div id="logpanel" class="panel">
+      <div class="panel-title">游戏日志 <button id="log-clear" title="清空日志">清</button></div>
+      <div id="loglist"></div>
+    </div>
+  </div>
+
+  <!-- 底部聊天框（始终可用，联机时互通） -->
+  <div id="chatpanel" class="hud">
+    <div class="chat-head">聊天 · <span id="chat-status">离线（消息仅本地显示）</span></div>
+    <div id="chatlog"></div>
+    <div class="chat-row">
+      <input id="chat-input" type="text" maxlength="120" placeholder="输入消息，回车发送…（Enter 聚焦）" autocomplete="off">
+      <button id="chat-send">发送</button>
+    </div>
+  </div>
+
+  <div id="hintwrap" class="hud"><div id="hint"></div></div>
+  <div id="toast"></div>
+
+  <!-- 联机对话框 -->
+  <div id="dlg-net" class="modal" style="display:none">
+    <div class="modal-box">
+      <div class="modal-title">联机 · 江湖联网</div>
+      <div class="tabs">
+        <button class="tab active" data-tab="host">开房（主机）</button>
+        <button class="tab" data-tab="join">加入</button>
+      </div>
+      <div class="tabpane" id="pane-host">
+        <label>监听端口<input id="net-port" type="number" min="1" max="65535" value="44595"></label>
+        <label>绑定地址
+          <select id="net-bind">
+            <option value="::">全部（IPv4 + IPv6）</option>
+            <option value="0.0.0.0">仅 IPv4</option>
+            <option value="::1">本机 IPv6</option>
+            <option value="127.0.0.1">本机 IPv4</option>
+          </select>
+        </label>
+        <label>你的昵称<input id="net-name" type="text" maxlength="12" value="东家"></label>
+        <p class="note">开房后把下方地址告诉好友；可以直接复制整行（含 ws:// 与端口）粘贴到「主机地址」。IPv6 地址需用 [ ] 包裹。</p>
+        <div id="net-myaddr" class="myaddr">未启动</div>
+        <div id="net-error" class="net-error"></div>
+        <p class="note">若在同一台电脑测试：房主开房后，加入处填 <b>127.0.0.1</b>，端口与房主一致。</p>
+        <button class="primary" id="net-start">开启房间</button>
+      </div>
+      <div class="tabpane" id="pane-join" style="display:none">
+        <label>主机地址<input id="net-host" type="text" placeholder="例：192.168.1.10 或 [fe80::1]"></label>
+        <label>端口<input id="net-port2" type="number" min="1" max="65535" value="44595"></label>
+        <label>你的昵称<input id="net-name2" type="text" maxlength="12" value="侠客"></label>
+        <label>交换会昵称已自动沿用上方昵称</label>
+        <button class="primary" id="net-connect">连接主机 / 加入交换会</button>
+      </div>
+      <button class="close" data-close="dlg-net">关闭</button>
+    </div>
+  </div>
+
+  <!-- 帮助 -->
+  <div id="dlg-help" class="modal" style="display:none">
+    <div class="modal-box scroll">
+      <div class="modal-title">帮助 · 玩法说明</div>
+      <div class="help-body">
+        <h2 class="kai">缘起</h2>
+        <p>你是俯瞰一方的东家，以上帝视角营造城镇：铺路架桥、兴修屋舍、赈济灾疫，积攒银两，再经传送门前往新的舆图。</p>
+        <h2 class="fang">操作</h2>
+        <p class="song">W A S D / 方向键：平移视角。Q / E 或按住左键拖拽：旋转视角。滚轮：缩放。中键拖拽：平移。1-9 或点左侧面板：选择建筑/道路/桥梁/棉绵。移动鼠标可预放置预览，R 旋转朝向（Shift+R 反向），左键放置，右键或 Esc 取消。X：拆除工具（点击建筑/道路/桥梁拆除，返还一半造价）。点击牌坊：前往/解锁舆图。点击棉绵：拍它。点击民居：查看并升级房屋。</p>
+        <h2 class="kai">棉绵与打棉绵</h2>
+        <p>每张舆图初始免费趴着一只棉绵；营造面板「特殊」分类里可花 100 两再创建一只（默认每图至多 10 只，可在游戏菜单的「棉绵数量上限」里调整为 10/20/50/100 只、自定义只数或「不限」）。创建时有 1/10 概率出现「幸运棉绵」——额头金斑、头顶金色小星星。点击任意棉绵即可拍它：棉绵受惊会抖毛跳起、冒棉絮并逃到附近，普通棉绵有 55% 概率掉 1~3 两银子，幸运棉绵每次都会疯狂爆出 10~30 两银子。拍打有短暂冷却，暂停时棉绵会打盹。</p>
+        <h2 class="fang">房屋升级</h2>
+        <p class="song">点击城里的民居可打开升级面板：1 级民居可住 4 人，升到 2 级可住 6 人（需已连通道路、全城满足度 ≥ 55%、已建水井 ≥ 1，花费 120 两）；升到 3 级可住 8 人（需满足度 ≥ 75%、已建医馆 ≥ 1、已建布庄 ≥ 1，花费 260 两）。升级后民居外观会加盖二层小楼，3 级更会换上绿琉璃瓦金脊与金角。</p>
+        <h2 class="kai">道路与桥梁</h2>
+        <p>建筑必须紧邻道路（或桥头）才会产出银两与人口；道路被拆断后建筑会暂停营业并写入日志。河面不能修路、不能建造，请先用「桥梁」架桥（每格 12 两，可按住拖动连成桥），镇民只在道路与桥上行走。</p>
+        <h2 class="fang">建筑</h2>
+        <p class="song">农田、茶馆、磨坊、商铺、钱庄、阁楼产出银两；民居、凉亭、花园、公园、阁楼增加人口；磨坊使 8 格内农田 +50%，茶馆使 6 格内商铺 +20%，花园/公园使全城收入 +5%（至多 3 座）。医馆可免除瘟疫，并挂「救死扶伤」竖幅。</p>
+        <h2 class="kai">随机事件与日志</h2>
+        <p>天时有风调雨顺、商旅云集、庙会、蝗灾、瘟疫、盗匪、名士到访等随机事件，效果会显示在顶栏并写入右侧「游戏日志」。拆除、连通/断连、解锁、传送、事件都会记入日志。</p>
+        <h2 class="kai">突发任务</h2>
+        <p>城中会不时送来「突发任务」（如安置流民、修桥铺路、屯田备荒、积谷防饥、开辟新图等）。任务会以弹窗告知，接受后显示在右侧「城中任务」面板，含目标进度与倒计时；在限时内完成即可获得赏银，逾期则委托作罢。任务进行中会自动写入自动存档。</p>
+        <h2 class="fang">存档与读档</h2>
+        <p class="song">右上「存档」（或 Ctrl+S）可打开存档面板：提供 3 个手动栏位，可保存、读取、删除；另有每 6 秒自动保存的自动存档，下次启动游戏会自动续玩。也可「导出存档文件」备份为 JSON，或「导入存档文件」恢复。</p>
+        <h2 class="kai">目标 🎯、税收与奇迹</h2>
+        <p>右侧「目标 🎯」列出十三项经营目标，完成即奖银，全部完成即获「恭喜达成目标」胜利；若居民全部离世则触发「哦不！」失败结算，可在结算窗「晒一晒」生成战绩图。顶栏可选轻税 / 中税 / 重税：轻税提升满足度，重税提高收入却降低满足度。奇迹建筑（黄鹤楼、紫禁城、颐和园）在「奇迹」分类中营造，耗时良久，竣工后可在奇迹面板「近距离浏览」并满足条件后升级。</p>
+        <h2 class="kai">居民需求与案件</h2>
+        <p>居民需要食、衣、住、行、水、乐六类物资，满足度影响人口上限与进项。挖水井供水、开布庄供衣、建戏台与园林供玩乐。城中会发生案件：苦力怕会在道路上游荡，可花 100 两派出「苦力怕铲除者」；若苦力怕走到小屋、小人开门，就会发生爆炸，房屋被毁。其他案件可在案件簿中点「处理」结案。</p>
+        <h2 class="fang">交换会</h2>
+        <p>联机后打开「菜单 → 交换会」，输入 IP 加入同一房间，即可发布自己多余的物资交换所需物资；对方接受后双方库存即时增减。</p>
+        <h2 class="fang">打开 Minecraft</h2>
+        <p class="song">点右上「Minecraft」（或菜单 → 打开 Minecraft）可检测本机是否安装了 Minecraft：自动识别 Java 版启动器与游戏目录、已安装的全部版本（如 26.4、26.3、1.21.11 及快照/预览版），以及基岩版。在弹窗的版本列表里选择你想玩的版本，再点「直接启动」即可打开该版本；若该版本缺少客户端或库文件，会先从 Mojang 官方下载并校验。也可以随时打开官方启动器或游戏目录。支持 macOS、Windows 与 Linux。</p>
+        <h2 class="fang">联机</h2>
+        <p class="song">点右上「联机」：一方开房（默认端口 44595，支持 IPv4/IPv6），另一方输入 IP 与端口加入。地址栏可直接粘贴房主显示的整行地址（含 ws:// 与端口），也可只填 IP；同一台电脑测试请填 127.0.0.1。若连接失败，面板会显示原因与排查建议。联机后可聊天、同步建造/拆除、创建棉绵、升级民居、交换物品与同步房主布局。连接期间每 10 秒心跳保活；若房主重启房间或网络瞬断，客户端会自动重连并恢复在线状态，手动断开或退出则不再重连。</p>
+      </div>
+      <button class="close" data-close="dlg-help">关闭</button>
+    </div>
+  </div>
+
+  <!-- 关于 -->
+  <div id="dlg-about" class="modal" style="display:none">
+    <div class="modal-box">
+      <div class="modal-title">关于</div>
+      <div class="about-body">
+        <h1 class="kai">MC龙之崛起</h1>
+        <p class="fang">版本 v0.7 · 上帝视角 · 目标🎯 · 居民需求 · 奇迹建筑 · 案件 · 暂停菜单 · 存档读档 · 交换会 · 棉绵与打棉绵 · 棉绵上限可调 · 房屋升级 · 自动重连 · 打开 Minecraft</p>
+        <p class="song">一款以 three.js 打造的 3D 中国古代经营沙盒游戏。树木、草地、河流与建材贴图取自本机 Minecraft；含地形起伏、自然河流、预放置预览、桥梁、医馆等二十一种建筑/工具、目标🎯、居民需求、奇迹建筑、案件、暂停菜单、交换会、棉绵与打棉绵、房屋升级、随机事件、突发任务、多栏位存档读档与文件导入导出、游戏日志、聊天框、IP 联机（IPv4/IPv6、心跳保活与断线自动重连），以及「打开 Minecraft」——跨平台检测 Java 版 / 基岩版，按玩家选择的版本启动。</p>
+        <p class="song">为 Windows 95 Linux 26.9 预埋，尚在制作，未至 1.0。</p>
+      </div>
+      <button class="close" data-close="dlg-about">关闭</button>
+    </div>
+  </div>
+
+  <!-- 解锁确认 -->
+  <div id="dlg-unlock" class="modal" style="display:none">
+    <div class="modal-box">
+      <div class="modal-title" id="unlock-title">解锁传送门</div>
+      <div id="unlock-body"></div>
+      <div class="dlg-btns">
+        <button class="primary" id="unlock-yes">确认花费</button>
+        <button class="close" data-close="dlg-unlock">再想想</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 民居升级（v0.7） -->
+  <div id="dlg-house" class="modal" style="display:none">
+    <div class="modal-box">
+      <div class="modal-title" id="house-title">民居 · 升级</div>
+      <div id="house-body"></div>
+      <div class="dlg-btns">
+        <button class="primary" id="house-upgrade">升级</button>
+        <button class="close" data-close="dlg-house">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 打开 Minecraft（v0.7） -->
+  <div id="dlg-mc" class="modal" style="display:none">
+    <div class="modal-box mc-box">
+      <div class="modal-title">打开 Minecraft</div>
+      <div id="mc-status" class="mc-status">正在检测本机 Minecraft…</div>
+      <div id="mc-progress" class="mc-progress" style="display:none"><div class="mc-progress-bar"><i></i></div><span id="mc-progress-text"></span></div>
+      <div id="mc-body" class="mc-body"></div>
+      <div class="dlg-btns mc-btns">
+        <button class="primary" id="mc-launch">启动</button>
+        <button class="close" id="mc-open-launcher">打开官方启动器</button>
+        <button class="close" id="mc-refresh">重新检测</button>
+        <button class="close" data-close="dlg-mc">关闭</button>
+      </div>
+      <p class="note" id="mc-note"></p>
+    </div>
+  </div>
+
+  <!-- 突发任务弹窗 -->
+  <div id="dlg-quest" class="modal" style="display:none">
+    <div class="modal-box quest-box">
+      <div class="modal-title">突发任务</div>
+      <div id="quest-offer"></div>
+      <div class="dlg-btns">
+        <button class="primary" id="quest-accept">接受任务</button>
+        <button class="close" id="quest-decline">婉拒</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 存档 / 读档 -->
+  <div id="dlg-save" class="modal" style="display:none">
+    <div class="modal-box save-box">
+      <div class="modal-title">存档 · 读档</div>
+      <div id="autosave-row"></div>
+      <div id="slotlist"></div>
+      <div class="dlg-btns save-file-btns">
+        <button class="close" id="save-export">导出存档文件</button>
+        <button class="close" id="save-import-btn">导入存档文件</button>
+        <input id="save-import" type="file" accept=".json,application/json" style="display:none">
+      </div>
+      <p class="note">每 6 秒自动保存一次，下次启动自动续玩；手动栏位可随时保存/读取/覆盖。</p>
+      <button class="close" data-close="dlg-save">关闭</button>
+    </div>
+  </div>
+
+  <!-- 游戏菜单 -->
+  <div id="dlg-menu" class="modal" style="display:none">
+    <div class="modal-box menu-box">
+      <div class="modal-title">游戏菜单</div>
+      <div id="menu-player" class="menu-player">未登录 · 访客</div>
+      <div class="menu-grid">
+        <button class="sbtn" id="menu-pause">暂停 / 继续</button>
+        <button class="sbtn" id="menu-goals">目标 🎯</button>
+        <button class="sbtn" id="menu-tax">税收</button>
+        <button class="sbtn" id="menu-save">存档 / 读档</button>
+        <button class="sbtn" id="menu-trade">交换会</button>
+        <button class="sbtn" id="menu-mc">打开 Minecraft</button>
+        <button class="sbtn" id="menu-login">登录</button>
+        <button class="sbtn" id="menu-ota">检查更新 / OTA</button>
+        <button class="sbtn" id="menu-share">晒一晒</button>
+        <button class="sbtn" id="menu-help">帮助</button>
+        <button class="sbtn" id="menu-about">关于</button>
+      </div>
+      <div class="menu-mm">
+        <div class="menu-mm-head"><b>棉绵数量上限</b><span id="menu-mm-cur" class="menu-mm-cur">每图至多 10 只</span></div>
+        <div class="menu-mm-opts" id="menu-mm-opts"></div>
+        <div class="menu-mm-custom">
+          <input id="menu-mm-input" type="number" min="0" max="9999" step="1" inputmode="numeric" placeholder="自定义只数（0 = 不限）">
+          <button class="sbtn" id="menu-mm-apply">应用</button>
+        </div>
+        <p class="note">每张舆图可放置的棉绵上限，默认 10 只；选「不限」则不限制数量。设置自动保存，跨存档生效。</p>
+      </div>
+      <p id="menu-ota-info" class="note"></p>
+      <button class="close" data-close="dlg-menu">关闭</button>
+    </div>
+  </div>
+
+  <!-- 税收 -->
+  <div id="dlg-tax" class="modal" style="display:none">
+    <div class="modal-box">
+      <div class="modal-title">税收政策</div>
+      <div id="taxlist" class="tax-list"></div>
+      <button class="close" data-close="dlg-tax">关闭</button>
+    </div>
+  </div>
+
+  <!-- 交换会 -->
+  <div id="dlg-trade" class="modal" style="display:none">
+    <div class="modal-box save-box">
+      <div class="modal-title">交换会 · 物品互换</div>
+      <div id="trade-status" class="note"></div>
+      <div id="my-goods" class="goods-row"></div>
+      <div class="trade-form">
+        <label>我出：<select id="trade-give"></select> ×<input id="trade-give-n" type="number" min="1" max="99" value="2"></label>
+        <label>我求：<select id="trade-want"></select> ×<input id="trade-want-n" type="number" min="1" max="99" value="2"></label>
+        <button class="primary" id="trade-post">发布交换</button>
+      </div>
+      <div id="tradepool"></div>
+      <button class="close" data-close="dlg-trade">关闭</button>
+    </div>
+  </div>
+
+  <!-- 登录 -->
+  <div id="dlg-login" class="modal" style="display:none">
+    <div class="modal-box">
+      <div class="modal-title">登录</div>
+      <p class="note">本地身份，仅用于聊天与交换会昵称；密码不会上传或保存。</p>
+      <label>昵称<input id="login-name" type="text" maxlength="12" placeholder="输入昵称，如 东家"></label>
+      <label>口令（可留空）<input id="login-pass" type="password" maxlength="24"></label>
+      <div class="dlg-btns"><button class="primary" id="login-yes">登录</button><button class="close" data-close="dlg-login">稍后</button></div>
+    </div>
+  </div>
+
+  <!-- 胜负结算 -->
+  <div id="dlg-end" class="modal" style="display:none">
+    <div class="modal-box quest-box">
+      <div class="modal-title" id="end-title">结算</div>
+      <div id="end-body" class="q-offer-desc"></div>
+      <div class="dlg-btns">
+        <button class="primary" id="end-share">晒一晒</button>
+        <button class="sbtn load" id="end-save" data-close="dlg-end">存档</button>
+        <button class="close" id="end-load" data-close="dlg-end">读取存档</button>
+        <button class="close" id="end-continue" data-close="dlg-end">继续游玩</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="loading">
+    <div class="lcard">
+      <div class="ltitle kai">MC龙之崛起</div>
+      <div class="lsub fang">正在开辟天地…</div>
+      <div class="lbar"><i></i></div>
+    </div>
+  </div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="src/js/util.js"></script>
+<script src="src/js/maps.js"></script>
+<script src="src/js/textures.js"></script>
+<script src="src/js/buildings.js"></script>
+<script src="src/js/character.js"></script>
+<script src="src/js/portal.js"></script>
+<script src="src/js/npc.js"></script>
+<script src="src/js/world.js"></script>
+<script src="src/js/network.js"></script>
+<script src="src/js/quests.js"></script>
+<script src="src/js/goals.js"></script>
+<script src="src/js/needs.js"></script>
+<script src="src/js/cases.js"></script>
+<script src="src/js/mianmian.js"></script>
+<script src="src/js/ui.js"></script>
+<script src="src/js/game.js"></script>
+</body>
+</html>

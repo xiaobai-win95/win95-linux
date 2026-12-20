@@ -73,7 +73,7 @@ var creditLines = []struct {
 }{
 	{title: true, text: "Windows 95 Linux 产品团队！"},
 	{text: ""},
-	{text: "Windows 95 Linux 中文版 26.8"},
+	{text: "Windows 95 Linux 中文版 26.9"},
 	{text: ""},
 	{text: "—— 设计 · 实现 · 测试 ——"},
 	{text: "产品团队"},

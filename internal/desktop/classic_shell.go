@@ -1068,6 +1068,7 @@ func (a *launcherApp) items() []quickLaunch {
 			{"扫雷", "找出所有地雷", ui.IcoMine, func(d *Desktop) { d.openMines() }},
 			{"三维弹球", "Space Cadet 弹珠台", ui.IcoGame, func(d *Desktop) { d.openPinball() }},
 			{"方块世界 95", "体素沙盒与 3D 渲染", ui.IcoGame, func(d *Desktop) { d.openBlockWorld() }},
+			{"MC龙之崛起", mcGameMenuDesc(), ui.IcoGame, func(d *Desktop) { d.openMCGame() }},
 			{"DOOM 95", "纯 Go 光线投射迷宫", ui.IcoMaze, func(d *Desktop) { d.openDoom() }},
 		}
 	}

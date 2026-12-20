@@ -1,10 +1,10 @@
-# Windows 95 Linux 中文版 26.8（嵌套系统与沙盒、登录与账户、无障碍、打印、输入法与编码转换） · UTM 配置与安装说明
+# Windows 95 Linux 中文版 26.9（MC龙之崛起、沙盒隔离与再嵌套、性能优化） · UTM 配置与安装说明
 
 ## 一、交付文件
 
 | 文件 | 说明 |
 | --- | --- |
-| `win95-installer-aarch64.img` | 可启动的 UEFI 安装盘镜像（raw GPT，130 MiB），系统版本 26.8，内置经典 Win95 外壳、AI 助手、Agent Studio、Windows 11 沙盒、嵌套系统沙盒、登录与用户账户、无障碍工具、打印中心、OTA 更新客户端、Office 365 启动器、屏幕录像机与音视频播放器；**随 26.8 Release 上传** |
+| `win95-installer-aarch64.img` | 可启动的 UEFI 安装盘镜像（raw GPT，130 MiB），系统版本 26.9，内置经典 Win95 外壳、AI 助手、Agent Studio、Windows 11 沙盒、嵌套系统沙盒、登录与用户账户、无障碍工具、打印中心、OTA 更新客户端、Office 365 启动器、屏幕录像机与音视频播放器、MC龙之崛起游戏入口；**随 26.9 Release 上传** |
 | `win95-installer-aarch64.img.sha256` | SHA-256 校验值 |
 | `win95-ota-<版本>-aarch64.tar.gz` | 更新包，由构建脚本按 `VERSION` 生成；**从 26.4 起**随 Release 上传 |
 | `win95-ota-<版本>-aarch64.tar.gz.sha256` | 更新包 SHA-256 校验值 |
@@ -17,16 +17,16 @@ cd /Users/madic/aiwork/win95linux/out
 shasum -a 256 -c win95-installer-aarch64.img.sha256
 ```
 
-镜像 SHA-256（随 v26.8 Release 上传）：
+镜像 SHA-256（随 v26.9 Release 上传）：
 
 ```
-a95f29557b879d55c70f0a6636b7cb4736237cd67c7b836b467fb364d5e65535
+7e1c3b18acfd533565593483607167316437667cafa979ed2d1bf334a8a9a897
 ```
 
-更新包 `win95-ota-26.8-aarch64.tar.gz` SHA-256：
+更新包 `win95-ota-26.9-aarch64.tar.gz` SHA-256：
 
 ```
-dc5d51499d5a6f4cdfde39680329d05737c54068f620404c5abba62a4b3c0f32
+b1c71d0911d5eab8c5e8dedca7b80ac9eecef8e7487c0f09331e31b649a71279
 ```
 
 > 这是**磁盘镜像**，不是 ISO，不要挂到“CD/DVD”上。必须作为 UTM 的硬盘设备导入。
@@ -138,6 +138,21 @@ dc5d51499d5a6f4cdfde39680329d05737c54068f620404c5abba62a4b3c0f32
 - 关机和睡眠：开始菜单底部提供 **注销**、**重新启动**、**关闭计算机**，以及 **睡眠**，均带确认框。
 - 网络：按第三节配置为 **桥接 Wi-Fi**，系统通过 DHCP 获取局域网地址；可在终端用 `ifconfig`、`ping` 检查。
 - 系统盘数据保存在目标 raw 磁盘镜像中，重启后保留。
+
+### 26.9 新增功能
+
+> 26.8 及更早版本引入的功能（嵌套系统与沙盒、安装器用户与密码、Win95 图形登录界面、用户账户管理、无障碍工具、打印中心与 PDF 打印、内置中文输入法、编码转换器、桌面图标标签换行、浏览器外部脚本，以及 Windows 11 沙盒、微信三路线、内核加固、Office 365、完整多语言、原生 Markdown 与拼音输入法、AI 命令解释与 Agent Studio、万能压缩、磁盘管理、资源雷达与传感器、系统快照、屏幕录像机、媒体播放器等）在 26.9 中全部保留。
+
+- **MC龙之崛起（v0.7）加入系统**：游戏源码随仓库放在 `game-v0.7/` 目录（成品 Linux ARM64 包由维护者另行上传 Release，不随源码提交）。入口在 **开始 → 程序 → MC龙之崛起**、**游戏**菜单（桌面图标「游戏」或 开始 → 程序 → 游戏）与 **开始 → 运行**（输入 `mcdragon` 或 `MC龙之崛起`）。游戏本体是 Electron（glibc）程序，而桌面运行在 Alpine（musl）上，因此由 `/usr/bin/win95-mc-dragon` 启动器在 **X11 嵌套代理**窗口里通过 Arch Linux ARM（glibc）子系统运行：
+  - 自动在 `/opt/game-v0.7`、`/root/游戏/game-v0.7`、`/root/下载/game-v0.7`、`/root/桌面/game-v0.7`、`/root/game-v0.7` 中查找已解压的游戏；
+  - 没找到目录时，在 `/root/下载`、`/root/桌面`、`/root/共享`、`/opt` 中查找安装包 `MC龙之崛起-v0.7-Linux-arm64.tar.gz` 并自动解压到 `/opt/game-v0.7`；
+  - 首次运行自动安装 Arch Linux ARM 子系统（约 800MB）与 Electron 运行依赖（GTK3 / NSS / ALSA / GBM 等，pacman 走清华 TUNA 镜像），并复制进 `/opt/archlinux/opt/game-v0.7`；
+  - 用 SwiftShader 软件渲染（`--enable-unsafe-swiftshader --no-sandbox`）启动，安装进度显示在「安装进度」窗口，日志在 `/tmp/win95-mc-dragon.log`；
+  - 未安装游戏时双击入口会弹出安装说明（可一键打开 `/root/下载`），游戏菜单里的状态说明会显示「已检测到 v0.7」「发现 v0.7 安装包」或「未安装」。
+- **嵌套系统沙盒：隔离、共享与再嵌套**：每个沙盒拥有**独立家目录** `/root/.win95-sandbox/l1`（第 2 层为 `l2`、第 3 层为 `l3`）：沙盒里的桌面、文档、下载、图片、终端 HOME 与桌面设置都指向自己的目录，首次进入时只复制一份主桌面的示例文档与 `.desktop` 快捷方式，此后在沙盒里新建、修改、删除文件都不会影响主桌面。主桌面与各层沙盒之间只有 `/root/.win95-sandbox/共享` 这一个共享文件夹互通（沙盒桌面的“共享文件夹”图标、家目录里的 `共享` 链接、窗口菜单“打开沙盒共享文件夹/打开沙盒家目录”都可进入）。沙盒内部**仍可继续新建沙盒**（最多 3 层，达到上限后入口隐藏并给出说明）；沙盒不自动启动屏保，也不允许在沙盒内切换到 XFCE 桌面。同时修复了嵌套沙盒「假死」：嵌套子桌面按需渲染、缓存缩放列映射并限制到约 30fps。
+- **Box64 安装更稳**：Box64 固定版本源码支持直连 GitHub 与多个加速镜像（gh-proxy / ghfast / ghproxy / mirror.ghproxy）逐个下载，必须通过 SHA256 与 gzip 校验才采用；兼容 CMake 4（`CMAKE_POLICY_VERSION_MINIMUM=3.5`）与 GCC 14/15 的编译告警，按内存自动选择 `make -j1` / `-j2` 并在失败时回退 `-j1`。
+- **性能优化**：桌面背景按「尺寸 / 背景样式 / 主题（调色板）」缓存，整屏重绘时直接整块拷贝（默认抖动纹理从约 39 万次逐像素写入降为一次内存拷贝）；嵌套子桌面按需渲染并缓存缩放列映射。
+- **版本升级**：安装镜像、系统、PowerShell 与设置中心的版本号统一为 26.9，`/etc/win95-version` 记录 `VERSION=26.9`。
 
 ### 26.8 新增功能
 
@@ -383,11 +398,11 @@ Office 组件不随系统镜像打包，首次使用时从 Alpine 软件源下�
   - `win95-download-watch` 会监视 `/root/下载`，新文件出现后发送“下载完成”通知；X11 程序退出时也会发送通知。
   - 通知队列不会因为代理窗口打开而丢失。
 
-> Office 组件按需安装，其余新功能随系统镜像安装。26.3 首次引入 WIN95SUPER 超级分区与 A/B 双插槽；已安装 26.7 的系统可直接通过 OTA 升级到 26.8，不必重装。更早的单根分区版本仍需用安装镜像重装一次，之后即可持续 OTA 更新。
+> Office 组件按需安装，其余新功能随系统镜像安装。26.3 首次引入 WIN95SUPER 超级分区与 A/B 双插槽；已安装 26.8 的系统可直接通过 OTA 升级到 26.9，不必重装。更早的单根分区版本仍需用安装镜像重装一次，之后即可持续 OTA 更新。
 
 ### 系统更新（OTA）
 
-- **版本关系**：本次发布的系统版本是 **26.8**，已内置更新客户端，26.8 的安装镜像、更新包、SHA-256 与 `latest.json` 随本次 Release 全部上传。已安装 26.7 的系统打开“系统更新”即可下载并升级到 26.8。版本号按 26.0、26.1、26.2… 递增：26.8 之后的下一个版本是 **26.9**。
+- **版本关系**：本次发布的系统版本是 **26.9**，已内置更新客户端，26.9 的安装镜像、更新包、SHA-256 与 `latest.json` 随本次 Release 全部上传。已安装 26.8 的系统打开“系统更新”即可下载并升级到 26.9。版本号按 26.0、26.1、26.2… 递增：26.9 之后的下一个版本是 **26.10**。
 - **入口**：开始 → 设置 → **Windows 更新**，或 开始 → 程序 → **系统更新**。窗口显示当前版本、运行插槽、状态、进度、更新说明与日志。
 - **检查更新**：客户端读取
   `https://github.com/xiaobai-win95/win95-linux/releases/latest/download/latest.json`，
@@ -414,14 +429,14 @@ Office 组件不随系统镜像打包，首次使用时从 Alpine 软件源下�
   ```
   两个插槽共享整个超级分区的剩余空间，不需要预先划分固定大小的 B 分区。安装器与更新客户端占用的是“当前系统 + 用户数据 + 一个更新包”的空间。
 - **版本文件**：`/etc/win95-version` 包含 `VERSION=`、`BUILD=`、`SLOT_LAYOUT=super-v1`；终端可用 `cat /etc/win95-version` 查看。
-- **GitHub 发布约定（26.4 起）**：每个 Release（标签如 `v26.8`）上传完整交付物：
+- **GitHub 发布约定（26.4 起）**：每个 Release（标签如 `v26.9`）上传完整交付物：
   - `win95-installer-aarch64.img`、`win95-installer-aarch64.img.sha256`；
-  - `win95-ota-26.8-aarch64.tar.gz`、`win95-ota-26.8-aarch64.tar.gz.sha256`；
+  - `win95-ota-26.9-aarch64.tar.gz`、`win95-ota-26.9-aarch64.tar.gz.sha256`；
   - `latest.json`（内容由构建脚本生成，`package.url` 指向该 Release 的更新包）。
-  **26.8 安装镜像、更新包、SHA256 与 latest.json 全部上传**；已安装 26.7 的虚拟机可直接 OTA 升级，新虚拟机用 26.8 镜像全新安装。
+  **26.9 安装镜像、更新包、SHA256 与 latest.json 全部上传**；已安装 26.8 的虚拟机可直接 OTA 升级，新虚拟机用 26.9 镜像全新安装。
   只有挂在 **latest release** 上的 `latest.json` 会被 `releases/latest/download/` 解析；客户端不读取 Release 正文。
-  **本机构建也会在 `out/` 留下旧版本的更新包与清单，不要上传**；26.8 的 Release 发布后，其 `latest.json` 才会被客户端读取。
-  构建 26.8 时可用 `VERSION=26.8 OTA_NOTES="更新说明…" ./build-installer.sh` 生成对应版本的镜像、更新包与清单。下一版本号为 26.9。
+  **本机构建也会在 `out/` 留下旧版本的更新包与清单，不要上传**；26.9 的 Release 发布后，其 `latest.json` 才会被客户端读取。
+  构建 26.9 时可用 `VERSION=26.9 OTA_NOTES="更新说明…" ./build-installer.sh` 生成对应版本的镜像、更新包与清单。下一版本号为 26.10。
 - **与 Android 虚拟 A/B 的差别**：本系统没有 Android 的 liblp 超级分区元数据、dm-linear / dm-snapshot、update_engine、boot_control HAL 与 AVB/dm-verity 验证链。这里用 ext4 目录 + 文件级硬链接快照实现同样的用户体验（共享超级分区、后台写备用槽、试用与自动回退），不是 Android 的块级快照。OTA 只替换根文件系统；内核、initrd 与 `BOOTAA64.EFI` 仍在 EFI 分区上，不随 OTA 更新。如果未来版本需要换内核，需发布新的安装镜像。
 - **离线或 GitHub 不可达**：检查更新会显示失败原因，不影响当前系统；可以照常使用。更新包 SHA-256 校验失败会拒绝安装。
 
@@ -465,7 +480,7 @@ Office 组件不随系统镜像打包，首次使用时从 Alpine 软件源下�
   /usr/bin/switch-to-xfce
   ```
 - 确认 UTM 的指针设备是 **USB Tablet**（或默认 USB 鼠标）；PS/2 设备在部分 Apple 虚拟化配置下不会被自动识别。
-- 桌面上找不到“切换到 XFCE 桌面”时，确认镜像为 26.8 且没有被旧版快捷方式缓存覆盖；开始 → 程序 → “切换到 XFCE 桌面”与桌面图标使用同一个入口，也可以直接执行 `/usr/bin/switch-to-xfce`。
+- 桌面上找不到“切换到 XFCE 桌面”时，确认镜像为 26.9 且没有被旧版快捷方式缓存覆盖；开始 → 程序 → “切换到 XFCE 桌面”与桌面图标使用同一个入口，也可以直接执行 `/usr/bin/switch-to-xfce`。
 
 **微信报 libandromeda.so 或其它共享库找不到**
 
@@ -650,6 +665,15 @@ Office 组件不随系统镜像打包，首次使用时从 Alpine 软件源下�
 - 软件包管理器（apk）只管理 Alpine（musl）v3.24 仓库中的包。需要 Arch/glibc 软件时，请在开始菜单安装 **Arch Linux (glibc / pacman)**，然后用 `pacman -S 包名`（清华 TUNA 源）；两个包管理器互不影响。
 - X11 图形程序由“X11 嵌套代理”在 Win95 窗口中运行（Xvfb `:1`，不需要切换控制台）；包管理器生成图形快捷方式后直接双击即可，开始 → 运行里也能输入程序名。仅支持 Wayland 的程序无法在代理中运行；命令行程序仍可在 Win95 终端正常使用。
 - 安装内容写入系统盘，重启后保留；目标盘只有 8–10 GiB 时，避免安装微信/Arch 这类体积较大的软件。
+
+**MC龙之崛起 打不开、提示未检测到游戏或一直停在准备界面**
+
+- 入口：开始 → 程序 → MC龙之崛起（或桌面「游戏」菜单 / 开始 → 运行 输入 `mcdragon`）。
+- 游戏是 Electron（glibc）程序，需要先把 Linux ARM64 版 `MC龙之崛起-v0.7-Linux-arm64.tar.gz` 下载到 `/root/下载`（或手动解压到 `/opt/game-v0.7`），再双击入口；启动脚本会自动解压、安装 Arch Linux ARM 子系统与 Electron 依赖。
+- 首次运行需要约 1.5–2 GB 可用磁盘空间与网络（Arch 子系统约 800MB，Electron 依赖数百 MB）。进度显示在“安装进度”窗口，详细日志在 `/tmp/win95-mc-dragon.log` 与 `/tmp/win95-mc-dragon-pacman.log`。
+- 如果停在“正在安装 Arch Linux ARM 子系统”，请确认虚拟机可以联网（浏览器能打开网页）后重试；Arch 安装日志在 `/var/log/win95-arch-bootstrap.log`。
+- 游戏画面显示在“X11 嵌套代理”窗口里，使用 SwiftShader 软件渲染，帧率会低于实体机。
+- 游戏存档与设置在 Arch 子系统的 `/opt/archlinux/root/.config/MC龙之崛起` 中；删除 `/opt/archlinux` 会一并清除游戏与存档。
 
 **想恢复干净状态**
 
