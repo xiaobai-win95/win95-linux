@@ -19,12 +19,8 @@ import (
 // tried in order after a direct attempt fails; every byte is still verified
 // against the release SHA-256, so a hostile mirror cannot corrupt the result.
 var githubMirrors = []string{
-	"https://ghproxy.com/",
 	"https://gh-proxy.com/",
-	"https://ghproxy.net/",
-	"https://ghproxy.cc/",
-	"https://mirror.ghproxy.com/",
-	"https://ghfast.top/",
+	"https://gh-proxy.org/",
 }
 
 const (

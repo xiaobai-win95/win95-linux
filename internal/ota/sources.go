@@ -3,8 +3,10 @@ package ota
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -20,13 +22,17 @@ const ConfigPath = "/etc/win95-ota.conf"
 
 // defaultMirrors are public GitHub accelerators used when the guest cannot
 // reach github.com directly. Each entry is a URL prefix; "{url}" is also
-// accepted as a template placeholder.
+// accepted as a template placeholder. Keep this list short and verified:
+// ghfast.top stopped resolving, ghproxy.net times out and ghproxy.cn serves an
+// anti-bot HTML page, so all three were dropped in favour of gh-proxy.org.
 var defaultMirrors = []string{
 	"https://gh-proxy.com/",
-	"https://ghfast.top/",
-	"https://ghproxy.net/",
-	"https://ghproxy.cn/",
+	"https://gh-proxy.org/",
 }
+
+// githubAPIBase is the GitHub REST API root; tests can point it at a local
+// server. Mirrors that proxy api.github.com are reused through apiCandidate.
+var githubAPIBase = "https://api.github.com"
 
 var otaTransport = &http.Transport{
 	Proxy:                 http.ProxyFromEnvironment,
@@ -166,6 +172,168 @@ func SourceLabel(raw string) string {
 	return "镜像 " + h
 }
 
+// apiCandidate turns a manifest candidate into the GitHub releases API URL of
+// the same repository, preserving any mirror prefix so a proxy that can reach
+// api.github.com is reused automatically. It returns "" when raw does not point
+// at a github.com release.
+func apiCandidate(raw string) string {
+	const gh = "https://github.com/"
+	i := strings.Index(raw, gh)
+	if i < 0 {
+		return ""
+	}
+	parts := strings.SplitN(raw[i+len(gh):], "/", 4)
+	if len(parts) < 3 || parts[2] != "releases" {
+		return ""
+	}
+	return raw[:i] + githubAPIBase + "/repos/" + parts[0] + "/" + parts[1] + "/releases?per_page=30"
+}
+
+type ghRelease struct {
+	TagName    string `json:"tag_name"`
+	Draft      bool   `json:"draft"`
+	Prerelease bool   `json:"prerelease"`
+	Assets     []struct {
+		Name               string `json:"name"`
+		BrowserDownloadURL string `json:"browser_download_url"`
+	} `json:"assets"`
+}
+
+func fetchGitHubReleases(ctx context.Context, apiURL string) ([]ghRelease, error) {
+	actx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(actx, http.MethodGet, apiURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "win95-linux-ota/1")
+	req.Header.Set("Accept", "application/vnd.github+json")
+	resp, err := otaClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("连接更新服务器失败: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("更新服务器返回 HTTP %d", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return nil, fmt.Errorf("读取更新清单失败: %w", err)
+	}
+	var out []ghRelease
+	if err := json.Unmarshal(data, &out); err != nil {
+		return nil, fmt.Errorf("解析更新清单失败: %w", err)
+	}
+	return out, nil
+}
+
+// fetchManifestViaAPI is the fallback when releases/latest/download/latest.json
+// is unavailable, for example when another release (such as a game build) owns
+// the "latest" slot and has no latest.json asset. It lists releases through the
+// GitHub API and picks the highest version among releases that carry the asset.
+func fetchManifestViaAPI(ctx context.Context, urls []string, logf func(string)) (Manifest, string, error) {
+	type endpoint struct {
+		api    string
+		prefix string
+	}
+	seen := map[string]bool{}
+	var eps []endpoint
+	for _, raw := range urls {
+		api := apiCandidate(raw)
+		if api == "" || seen[api] {
+			continue
+		}
+		seen[api] = true
+		prefix := ""
+		if i := strings.Index(raw, "https://github.com/"); i > 0 {
+			prefix = raw[:i]
+		}
+		eps = append(eps, endpoint{api: api, prefix: prefix})
+	}
+	if len(eps) == 0 {
+		return Manifest{}, "", errors.New("GitHub API: 无法从更新源推导仓库地址")
+	}
+	type relResult struct {
+		rels   []ghRelease
+		prefix string
+		err    error
+	}
+	ch := make(chan relResult, len(eps))
+	for _, ep := range eps {
+		go func(ep endpoint) {
+			rels, err := fetchGitHubReleases(ctx, ep.api)
+			ch <- relResult{rels: rels, prefix: ep.prefix, err: err}
+		}(ep)
+	}
+	var errs []string
+	var assetURLs []string
+	seenAsset := map[string]bool{}
+	for range eps {
+		r := <-ch
+		if r.err != nil {
+			errs = append(errs, "GitHub API: "+r.err.Error())
+			continue
+		}
+		for _, rel := range r.rels {
+			if rel.Draft {
+				continue
+			}
+			for _, a := range rel.Assets {
+				if a.Name != "latest.json" || a.BrowserDownloadURL == "" {
+					continue
+				}
+				u := a.BrowserDownloadURL
+				if r.prefix != "" && githubURL(u) {
+					u = mirrorTarget(r.prefix, u)
+				}
+				if !seenAsset[u] {
+					seenAsset[u] = true
+					assetURLs = append(assetURLs, u)
+				}
+			}
+		}
+	}
+	if len(assetURLs) == 0 {
+		if len(errs) == 0 {
+			errs = append(errs, "GitHub API: 没有找到包含 latest.json 的 Release")
+		}
+		return Manifest{}, "", errors.New(strings.Join(errs, "；"))
+	}
+	type mres struct {
+		m   Manifest
+		u   string
+		err error
+	}
+	mch := make(chan mres, len(assetURLs))
+	for _, u := range assetURLs {
+		go func(u string) {
+			actx, cancel := context.WithTimeout(ctx, 20*time.Second)
+			defer cancel()
+			m, err := FetchManifest(actx, u)
+			mch <- mres{m: m, u: u, err: err}
+		}(u)
+	}
+	var best Manifest
+	bestURL := ""
+	for range assetURLs {
+		r := <-mch
+		if r.err != nil {
+			errs = append(errs, SourceLabel(r.u)+": "+r.err.Error())
+			continue
+		}
+		if bestURL == "" || CompareVersions(r.m.Version, best.Version) > 0 {
+			best, bestURL = r.m, r.u
+		}
+	}
+	if bestURL == "" {
+		return Manifest{}, "", errors.New(strings.Join(errs, "；"))
+	}
+	if logf != nil {
+		logf("更新清单来源: " + SourceLabel(bestURL) + "（GitHub API 回退）")
+	}
+	return best, bestURL, nil
+}
+
 // FetchManifestAuto queries every candidate in parallel and returns the first
 // valid manifest. Racing matters on networks where GitHub hangs until timeout:
 // a working mirror answers while the direct connection is still stalled.
@@ -200,6 +368,11 @@ func FetchManifestAuto(ctx context.Context, urls []string, logf func(string)) (M
 			return r.m, r.u, nil
 		}
 		errs = append(errs, SourceLabel(r.u)+": "+r.err.Error())
+	}
+	if m, used, err := fetchManifestViaAPI(ctx, urls, logf); err == nil {
+		return m, used, nil
+	} else {
+		errs = append(errs, err.Error())
 	}
 	return Manifest{}, "", fmt.Errorf("所有更新源均不可用：%s", strings.Join(errs, "；"))
 }

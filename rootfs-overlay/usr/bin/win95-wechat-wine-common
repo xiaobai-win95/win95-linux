@@ -21,9 +21,7 @@ BOX64_URL=https://codeload.github.com/ptitSeb/box64/tar.gz/$BOX64_COMMIT
 BOX64_URLS="
 https://codeload.github.com/ptitSeb/box64/tar.gz/$BOX64_COMMIT
 https://gh-proxy.com/https://github.com/ptitSeb/box64/archive/$BOX64_COMMIT.tar.gz
-https://ghfast.top/https://github.com/ptitSeb/box64/archive/$BOX64_COMMIT.tar.gz
-https://ghproxy.net/https://github.com/ptitSeb/box64/archive/$BOX64_COMMIT.tar.gz
-https://mirror.ghproxy.com/https://github.com/ptitSeb/box64/archive/$BOX64_COMMIT.tar.gz
+https://gh-proxy.org/https://github.com/ptitSeb/box64/archive/$BOX64_COMMIT.tar.gz
 https://github.com/ptitSeb/box64/archive/$BOX64_COMMIT.tar.gz
 "
 WINE_LOCKDIR=/run/win95-wechat-wine.lock

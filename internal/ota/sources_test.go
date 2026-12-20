@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -65,8 +66,84 @@ func TestSourceCandidates(t *testing.T) {
 		t.Fatalf("DIRECT=0 must skip the direct URL: %v", got)
 	}
 
-	if SourceLabel(github) != "GitHub 直连" || !strings.Contains(SourceLabel("https://ghfast.top/x"), "ghfast.top") {
+	if SourceLabel(github) != "GitHub 直连" || !strings.Contains(SourceLabel("https://gh-proxy.org/x"), "gh-proxy.org") {
 		t.Fatal("unexpected source labels")
+	}
+	for _, m := range DefaultSources().Mirrors {
+		if strings.Contains(m, "ghfast.top") || strings.Contains(m, "ghproxy.cn") {
+			t.Fatalf("dead mirror still in defaults: %s", m)
+		}
+	}
+}
+
+func TestAPICandidate(t *testing.T) {
+	got := apiCandidate("https://gh-proxy.com/https://github.com/o/r/releases/latest/download/latest.json")
+	want := "https://gh-proxy.com/https://api.github.com/repos/o/r/releases?per_page=30"
+	if got != want {
+		t.Fatalf("apiCandidate = %q, want %q", got, want)
+	}
+	if got := apiCandidate("https://github.com/o/r/releases/download/v1/latest.json"); got != "https://api.github.com/repos/o/r/releases?per_page=30" {
+		t.Fatalf("direct apiCandidate = %q", got)
+	}
+	if apiCandidate("https://example.com/latest.json") != "" {
+		t.Fatal("non-GitHub URL must not yield an API candidate")
+	}
+}
+
+type localTransport struct{ base *url.URL }
+
+func (lt localTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	c := req.Clone(req.Context())
+	c.URL.Scheme = lt.base.Scheme
+	c.URL.Host = lt.base.Host
+	c.Host = lt.base.Host
+	return http.DefaultTransport.RoundTrip(c)
+}
+
+func TestFetchManifestViaAPIFallback(t *testing.T) {
+	sha := strings.Repeat("a", 64)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/repos/xiaobai-win95/win95-linux/releases":
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`[
+				{"tag_name":"game-v0.7","draft":false,"assets":[{"name":"MC.-v0.7-Linux-arm64.tar.gz","browser_download_url":"https://github.com/xiaobai-win95/win95-linux/releases/download/game-v0.7/MC.-v0.7-Linux-arm64.tar.gz"}]},
+				{"tag_name":"v26.8","draft":false,"assets":[{"name":"latest.json","browser_download_url":"https://github.com/xiaobai-win95/win95-linux/releases/download/v26.8/latest.json"}]},
+				{"tag_name":"v26.9","draft":false,"assets":[{"name":"latest.json","browser_download_url":"https://github.com/xiaobai-win95/win95-linux/releases/download/v26.9/latest.json"}]}
+			]`))
+		case "/xiaobai-win95/win95-linux/releases/download/v26.8/latest.json":
+			w.Write([]byte(`{"format":1,"version":"26.8","slot_layout":"super-v1","package":{"url":"https://example.com/pkg-26.8.tar.gz","sha256":"` + sha + `","size":123}}`))
+		case "/xiaobai-win95/win95-linux/releases/download/v26.9/latest.json":
+			w.Write([]byte(`{"format":1,"version":"26.9","slot_layout":"super-v1","package":{"url":"https://example.com/pkg-26.9.tar.gz","sha256":"` + sha + `","size":123}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	base, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldClient := otaClient
+	otaClient = &http.Client{Transport: localTransport{base: base}}
+	t.Cleanup(func() { otaClient = oldClient })
+
+	var logs []string
+	m, used, err := FetchManifestAuto(context.Background(), []string{
+		"https://github.com/xiaobai-win95/win95-linux/releases/latest/download/latest.json",
+		"https://gh-proxy.com/https://github.com/xiaobai-win95/win95-linux/releases/latest/download/latest.json",
+	}, func(s string) { logs = append(logs, s) })
+	if err != nil {
+		t.Fatalf("FetchManifestAuto fallback: %v", err)
+	}
+	if m.Version != "26.9" {
+		t.Fatalf("version = %s, want 26.9", m.Version)
+	}
+	if !strings.Contains(used, "v26.9/latest.json") {
+		t.Fatalf("used = %s", used)
+	}
+	if !strings.Contains(strings.Join(logs, "\n"), "GitHub API 回退") {
+		t.Fatalf("expected API fallback log, got %v", logs)
 	}
 }
 

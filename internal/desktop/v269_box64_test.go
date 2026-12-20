@@ -11,7 +11,7 @@ func TestBox64InstallerHasMirrorsAndCMake4Fallback(t *testing.T) {
 	for _, want := range []string{
 		"BOX64_URLS=",
 		"gh-proxy.com/https://github.com/ptitSeb/box64/archive/$BOX64_COMMIT.tar.gz",
-		"ghfast.top/https://github.com/ptitSeb/box64/archive/$BOX64_COMMIT.tar.gz",
+		"gh-proxy.org/https://github.com/ptitSeb/box64/archive/$BOX64_COMMIT.tar.gz",
 		"download_box64_source",
 		"box64_archive_valid",
 		"failed SHA256/gzip check, trying next source",

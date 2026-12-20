@@ -153,7 +153,7 @@ b1c71d0911d5eab8c5e8dedca7b80ac9eecef8e7487c0f09331e31b649a71279
   - 用 SwiftShader 软件渲染（`--enable-unsafe-swiftshader --no-sandbox`）启动，安装进度显示在「安装进度」窗口，日志在 `/tmp/win95-mc-dragon.log`；
   - 未安装游戏时双击入口会弹出安装说明（可一键打开 `/root/下载`），游戏菜单里的状态说明会显示「已检测到 v0.7」「发现 v0.7 安装包」或「未安装」。
 - **嵌套系统沙盒：隔离、共享与再嵌套**：每个沙盒拥有**独立家目录** `/root/.win95-sandbox/l1`（第 2 层为 `l2`、第 3 层为 `l3`）：沙盒里的桌面、文档、下载、图片、终端 HOME 与桌面设置都指向自己的目录，首次进入时只复制一份主桌面的示例文档与 `.desktop` 快捷方式，此后在沙盒里新建、修改、删除文件都不会影响主桌面。主桌面与各层沙盒之间只有 `/root/.win95-sandbox/共享` 这一个共享文件夹互通（沙盒桌面的“共享文件夹”图标、家目录里的 `共享` 链接、窗口菜单“打开沙盒共享文件夹/打开沙盒家目录”都可进入）。沙盒内部**仍可继续新建沙盒**（最多 3 层，达到上限后入口隐藏并给出说明）；沙盒不自动启动屏保，也不允许在沙盒内切换到 XFCE 桌面。同时修复了嵌套沙盒「假死」：嵌套子桌面按需渲染、缓存缩放列映射并限制到约 30fps。
-- **Box64 安装更稳**：Box64 固定版本源码支持直连 GitHub 与多个加速镜像（gh-proxy / ghfast / ghproxy / mirror.ghproxy）逐个下载，必须通过 SHA256 与 gzip 校验才采用；兼容 CMake 4（`CMAKE_POLICY_VERSION_MINIMUM=3.5`）与 GCC 14/15 的编译告警，按内存自动选择 `make -j1` / `-j2` 并在失败时回退 `-j1`。
+- **Box64 安装更稳**：Box64 固定版本源码支持直连 GitHub 与多个加速镜像（gh-proxy.com / gh-proxy.org）逐个下载，必须通过 SHA256 与 gzip 校验才采用；兼容 CMake 4（`CMAKE_POLICY_VERSION_MINIMUM=3.5`）与 GCC 14/15 的编译告警，按内存自动选择 `make -j1` / `-j2` 并在失败时回退 `-j1`。
 - **性能优化**：桌面背景按「尺寸 / 背景样式 / 主题（调色板）」缓存，整屏重绘时直接整块拷贝（默认抖动纹理从约 39 万次逐像素写入降为一次内存拷贝）；嵌套子桌面按需渲染并缓存缩放列映射。
 - **版本升级**：安装镜像、系统、PowerShell 与设置中心的版本号统一为 26.9，`/etc/win95-version` 记录 `VERSION=26.9`。
 
@@ -410,7 +410,7 @@ Office 组件不随系统镜像打包，首次使用时从 Alpine 软件源下�
 - **检查更新**：客户端读取
   `https://github.com/xiaobai-win95/win95-linux/releases/latest/download/latest.json`，
   比较版本号并显示更新说明。也可以按 F5 或菜单“更新 → 检查更新”。
-- **国内网络与镜像**：默认**并行探测** GitHub 直连与公共加速镜像（`gh-proxy.com`、`ghfast.top`、`ghproxy.net`、`ghproxy.cn`），清单以最先返回的有效源为准；下载前先用 1 字节请求测速，按快慢依次尝试，失败自动换源并沿用 `.part` 续传。单个源超时限制：清单 12 秒、连接 8 秒、下载连续 90 秒无数据即切换（26.7 起由 45 秒放宽）。
+- **国内网络与镜像**：默认**并行探测** GitHub 直连与公共加速镜像（`gh-proxy.com`、`gh-proxy.org`），清单以最先返回的有效源为准；若 `releases/latest/download/latest.json` 不可用（例如 `latest` 被游戏包等其他 Release 占用），会自动通过 GitHub API 列出各 Release、取带 `latest.json` 的最高版本；下载前先用 1 字节请求测速，按快慢依次尝试，失败自动换源并沿用 `.part` 续传。单个源超时限制：清单 12 秒、连接 8 秒、下载连续 90 秒无数据即切换（26.7 起由 45 秒放宽）。
   可在 `/etc/win95-ota.conf` 自定义：
   - `MANIFEST_URL=<完整地址>`：改用自建/Gitee 等清单；
   - `MIRROR=<前缀或含 {url} 的模板>`：可写多行，写了就替换内置镜像列表；
@@ -438,6 +438,7 @@ Office 组件不随系统镜像打包，首次使用时从 Alpine 软件源下�
   - `latest.json`（内容由构建脚本生成，`package.url` 指向该 Release 的更新包）。
   **26.9 安装镜像、更新包、SHA256 与 latest.json 全部上传**；已安装 26.8 的虚拟机可直接 OTA 升级，新虚拟机用 26.9 镜像全新安装。
   只有挂在 **latest release** 上的 `latest.json` 会被 `releases/latest/download/` 解析；客户端不读取 Release 正文。
+  注意：GitHub 的 “latest” 是按创建时间取的；如果同仓库发布游戏包等其他 Release 且创建时间更晚，`latest` 会被它占用，此时 `releases/latest/download/latest.json` 会 404。解决办法：在 GitHub Release 页面把系统版本设为 latest（编辑该 Release 勾选 “Set as the latest release”），或使用带 GitHub API 回退的新版客户端（26.10 起内置）。
   **本机构建也会在 `out/` 留下旧版本的更新包与清单，不要上传**；26.9 的 Release 发布后，其 `latest.json` 才会被客户端读取。
   构建 26.9 时可用 `VERSION=26.9 OTA_NOTES="更新说明…" ./build-installer.sh` 生成对应版本的镜像、更新包与清单。下一版本号为 26.10。
 - **与 Android 虚拟 A/B 的差别**：本系统没有 Android 的 liblp 超级分区元数据、dm-linear / dm-snapshot、update_engine、boot_control HAL 与 AVB/dm-verity 验证链。这里用 ext4 目录 + 文件级硬链接快照实现同样的用户体验（共享超级分区、后台写备用槽、试用与自动回退），不是 Android 的块级快照。OTA 只替换根文件系统；内核、initrd 与 `BOOTAA64.EFI` 仍在 EFI 分区上，不随 OTA 更新。如果未来版本需要换内核，需发布新的安装镜像。
@@ -564,7 +565,7 @@ Office 组件不随系统镜像打包，首次使用时从 Alpine 软件源下�
 - MUSL 版装在 `/opt/wechat-musl`，在 Alpine 上用 `gcompat` 直接运行官方 Linux ARM64 微信；属于实验路线，部分依赖或字体可能不完整。
 - Wine 版与 Windows 11 沙盒共用 `/opt/win95-wine-x64`（Box64 + x86_64 Wine 11 运行时，首次需下载较大运行时），Wine 前缀分别为 `/root/.wine-wechat-x64` 与 `/root/.win11-sandbox`；三条微信路线共用 `/var/cache/win95/WeChatLinux_arm64.deb` 缓存。
 - 沙盒是 Wine 兼容环境而非完整虚拟机，Windows 内核驱动与 UWP 商店应用不受支持；空间不足或网络问题见上一条。
-- Box64 源码下载：Wine 版与 Windows 11 沙盒首次安装会下载固定提交的 Box64 源码（`/var/cache/win95/box64-<commit>.tar.gz`，校验 SHA-256）。除 GitHub 直连外会自动依次尝试 `gh-proxy.com`、`ghfast.top`、`ghproxy.net`、`mirror.ghproxy.com` 等镜像，只有 SHA-256 与 gzip 校验通过才会使用；全部失败时日志会逐个列出失败源。编译阶段已兼容 CMake 4（自动加 `CMAKE_POLICY_VERSION_MINIMUM=3.5`）与 GCC 14/15 新默认值，并按内存自动选择 `make -j1/-j2`（失败自动退回 `-j1`，可用 `WIN95_BOX64_JOBS` 指定并行度），避免小内存虚拟机被误报为“编译错误”。
+- Box64 源码下载：Wine 版与 Windows 11 沙盒首次安装会下载固定提交的 Box64 源码（`/var/cache/win95/box64-<commit>.tar.gz`，校验 SHA-256）。除 GitHub 直连外会自动依次尝试 `gh-proxy.com`、`gh-proxy.org` 等镜像，只有 SHA-256 与 gzip 校验通过才会使用；全部失败时日志会逐个列出失败源。编译阶段已兼容 CMake 4（自动加 `CMAKE_POLICY_VERSION_MINIMUM=3.5`）与 GCC 14/15 新默认值，并按内存自动选择 `make -j1/-j2`（失败自动退回 `-j1`，可用 `WIN95_BOX64_JOBS` 指定并行度），避免小内存虚拟机被误报为“编译错误”。
 
 **方块世界 3D 画面卡顿，或想用 GPU**
 
