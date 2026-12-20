@@ -1,26 +1,35 @@
-# Windows 95 Linux 中文版 26.6（显示设置、中文输入、AI Agent、系统工具与媒体） · UTM 配置与安装说明
+# Windows 95 Linux 中文版 26.9（MC龙之崛起、沙盒隔离与再嵌套、性能优化） · UTM 配置与安装说明
 
 ## 一、交付文件
 
 | 文件 | 说明 |
 | --- | --- |
-| `win95-installer-aarch64.img` | 可启动的 UEFI 安装盘镜像（raw GPT，130 MiB），系统版本 26.6，内置经典 Win95 外壳、AI 助手、Agent Studio、OTA 更新客户端、Office 365 启动器、屏幕录像机与音视频播放器；**随 26.6 Release 上传** |
+| `win95-installer-aarch64.img` | 可启动的 UEFI 安装盘镜像（raw GPT，130 MiB），系统版本 26.9，内置经典 Win95 外壳、AI 助手、Agent Studio、Windows 11 沙盒、嵌套系统沙盒、登录与用户账户、无障碍工具、打印中心、OTA 更新客户端、Office 365 启动器、屏幕录像机与音视频播放器、MC龙之崛起游戏入口；**随 26.9 Release 上传** |
 | `win95-installer-aarch64.img.sha256` | SHA-256 校验值 |
 | `win95-ota-<版本>-aarch64.tar.gz` | 更新包，由构建脚本按 `VERSION` 生成；**从 26.4 起**随 Release 上传 |
 | `win95-ota-<版本>-aarch64.tar.gz.sha256` | 更新包 SHA-256 校验值 |
 | `latest.json` | 更新清单；**从 26.4 起**上传到 Release，客户端通过 `releases/latest/download/latest.json` 读取 |
 
-校验方法：
+校验方法（先进入你下载 Release 文件的目录，例如 `~/Downloads`；`.sha256` 文件要与待校验文件放在同一目录）：
 
 ```sh
-cd /Users/madic/aiwork/win95linux/out
+cd ~/Downloads
 shasum -a 256 -c win95-installer-aarch64.img.sha256
+shasum -a 256 -c win95-ota-26.9-aarch64.tar.gz.sha256
 ```
 
-镜像 SHA-256（随 v26.6 Release 上传）：
+Windows 可在 PowerShell 中执行 `Get-FileHash .\win95-installer-aarch64.img -Algorithm SHA256`，再与下方 SHA-256 或 `.sha256` 文件内容比对。
+
+镜像 SHA-256（随 v26.9 Release 上传）：
 
 ```
-c10aedc9726ad1511243bb99847cf50f7f5916bdb10cd7724aed4e6bdbc26967
+7e1c3b18acfd533565593483607167316437667cafa979ed2d1bf334a8a9a897
+```
+
+更新包 `win95-ota-26.9-aarch64.tar.gz` SHA-256：
+
+```
+b1c71d0911d5eab8c5e8dedca7b80ac9eecef8e7487c0f09331e31b649a71279
 ```
 
 > 这是**磁盘镜像**，不是 ISO，不要挂到“CD/DVD”上。必须作为 UTM 的硬盘设备导入。
@@ -33,7 +42,7 @@ c10aedc9726ad1511243bb99847cf50f7f5916bdb10cd7724aed4e6bdbc26967
 - UTM（App Store 版或官网版均可），使用 **Apple Virtualization（虚拟化）** 后端。
 - 安装器与已安装系统均为 **UEFI + VirtIO**，**不使用 PS/2**。
 - 目标磁盘至少 1 GiB；只体验桌面建议 8 GiB。
-- 如需安装微信：Arch 子系统、运行库与微信本体约占 5 GB，**建议 16 GiB 或更大**。
+- 如需安装微信：MUSL 实验版约 1.5 GB，Wine 版（Box64 + x86_64 Wine 11）约 4 GB，Arch 原生版（含 Arch 子系统）约 5 GB，全部分流约 10 GB；**建议 16 GiB 或更大**。
 - 安装过程会**清空目标磁盘全部分区和数据**。
 
 本机不需要安装 QEMU；UTM 使用 Apple Virtualization 框架运行。
@@ -87,7 +96,8 @@ c10aedc9726ad1511243bb99847cf50f7f5916bdb10cd7724aed4e6bdbc26967
    - 如果选中的磁盘上已有分区表（例如放数据的 64 GB 磁盘），会先弹出 **“磁盘已有数据”** 警告；点击 **取消** 返回，重新选择正确的磁盘。
    - 130 MB 的安装盘可能以只读启动介质方式提供，因而不出现在列表中，属正常现象。
    - 红字提示的磁盘就是即将被清空的磁盘；确认无误后点击 **开始安装**，在确认框中再次核对设备名与容量。
-3. 安装程序依次执行：写 GPT、格式化 EFI 分区（FAT32）、格式化共享超级分区（ext4，`WIN95SUPER`）、把系统解压进 `slots/a`、复制内核与引导程序。
+   - 随后会询问是否**创建普通用户**：选择“创建普通用户”进入“用户与密码”页，可添加多个普通用户并分别为其设置密码、设置 root 密码，并决定是否启用图形登录界面；选择“跳过”则保持默认免登录桌面（安装完成后仍可在“用户账户与登录”中随时配置）。
+3. 安装程序依次执行：写 GPT、格式化 EFI 分区（FAT32）、格式化共享超级分区（ext4，`WIN95SUPER`）、把系统解压进 `slots/a`、写入用户与登录设置、复制内核与引导程序。
 4. 完成后屏幕显示“安装完成”和超级分区 PARTUUID。
 5. 点击 **关闭计算机**。等待虚拟机完全停止。
 
@@ -103,6 +113,7 @@ c10aedc9726ad1511243bb99847cf50f7f5916bdb10cd7724aed4e6bdbc26967
 4. 出现 3 秒启动菜单后进入 **Windows 95 Linux 中文版**。
 5. 等待系统初始化网络并启动图形桌面。首次启动可能需要几秒钟。
 6. 首次进入桌面会弹出**欢迎界面与 Apache License 2.0 许可协议**，滚动阅读后点击"接受并继续"即可进入桌面；接受状态保存在 `/root/.config/win95/desktop.json`，之后不再弹出。拒绝则下次启动仍会显示。
+7. 若安装时（或之后在“用户账户与登录”中）启用了登录界面，启动后会先显示 Win95 图形登录框：可手动输入用户名或点右侧下拉箭头选择已有账户，再输入密码登录。
 
 如果仍然进入安装程序，说明安装盘没有移除，或启动顺序仍指向安装盘。
 
@@ -111,7 +122,7 @@ c10aedc9726ad1511243bb99847cf50f7f5916bdb10cd7724aed4e6bdbc26967
 ## 六、安装后的系统
 
 - 图形桌面：Win95 风格任务栏、开始菜单、窗口、对话框。
-- 程序菜单：收件箱、我的公文包、游戏、在线服务、Netscape Navigator 4.8、AI 助手、Wine 兼容层、记事本、计算器、日历、终端、Windows PowerShell、PowerShell ISE、文件管理器、网络浏览器、**Office 365 全件套**、**Office 组件管理**、微信 WeChat、纸牌、扫雷、方块世界 95、DOOM 95、三维弹球、画图、图片查看器、图形化下载器、软件包管理器、**系统更新（OTA）**、Arch Linux (glibc / pacman)、网络属性、连接监视器与防火墙、局域网快传、系统级 VNC 服务器、按键精灵、设置中心、屏幕键盘、视觉整活演示、任务管理器、资源监视器、硬件传感器、数据包嗅探器、万能压缩、磁盘管理、快照管理、Agent Studio、屏幕录像机、媒体播放器、注册表编辑器、**切换到 XFCE 桌面**，以及 X11 嵌套代理（XFCE 终端、Firefox、微信等 X11 程序都显示在 Win95 窗口里）。
+- 程序菜单：收件箱、我的公文包、游戏、在线服务、Netscape Navigator 4.8、AI 助手、Wine 兼容层、记事本、计算器、日历、终端、Windows PowerShell、PowerShell ISE、文件管理器、网络浏览器、**Office 365 全件套**、**Office 组件管理**、微信 WeChat、**Windows 11 沙盒**、**嵌套系统（Windows 95 Linux 沙盒）**、**辅助功能**、**打印中心**、**编码转换器**、纸牌、扫雷、方块世界 95、DOOM 95、三维弹球、画图、图片查看器、图形化下载器、软件包管理器、**系统更新（OTA）**、Arch Linux (glibc / pacman)、网络属性、连接监视器与防火墙、局域网快传、系统级 VNC 服务器、按键精灵、设置中心、屏幕键盘、视觉整活演示、任务管理器、资源监视器、硬件传感器、数据包嗅探器、万能压缩、磁盘管理、快照管理、Agent Studio、屏幕录像机、媒体播放器、注册表编辑器、**切换到 XFCE 桌面**，以及 X11 嵌套代理（XFCE 终端、Firefox、微信等 X11 程序都显示在 Win95 窗口里）。设置菜单中还有**用户账户与登录**。
 - **X11 代理与完整 XFCE 并存**：X11 代理只负责把单个程序嵌进 Win95 窗口；桌面的“切换到 XFCE 桌面”仍会关闭 Win95 桌面、启动完整的 Xorg/XFCE 会话，注销后自动返回 Win95。两者互不替代。
 - 设置中心包含语言、显示、字体、主题、时间、地区、关于与许可协议；界面支持简体中文、繁體中文、English、日本語、한국어、Français、Deutsch、Español、Русский、Português、Italiano 等，安装镜像自带全部语言。
 - 显示属性：6 种桌面背景（经典青色、纯青色、海洋蓝、云彩、午夜星空、石板灰），并可配置飞线、星空或飞行窗口屏保与 1–120 分钟的等待时间；监视器页支持动态分辨率、刷新率与 0°/90°/180°/270° 转向，窗口会自动保留并重新排布，设置保存到 `/root/.config/win95/desktop.json`。
@@ -123,7 +134,7 @@ c10aedc9726ad1511243bb99847cf50f7f5916bdb10cd7724aed4e6bdbc26967
 - **任务管理器**（开始 → 程序 → 任务管理器）：解析 `/proc/[pid]/stat` 列出真实 PID、进程名、状态与常驻内存；顶部两条进度条分别显示 CPU 与内存总占用率；选中进程点“结束任务”会调用 `SIGKILL` 直接终止。
 - **注册表编辑器**（开始 → 程序 → 注册表编辑器）：以树状结构编辑 `/etc/win95.ini` 中的桌面背景色、字体、主题、语言等键值；保存后当前桌面立即热更新，无需重启。
 - 终端：BusyBox ash，支持伪终端、ANSI 颜色、滚动。
-- 浏览器：支持 JavaScript（ECMAScript 5.1）、本地页面、HTTP/HTTPS、超链接跳转与文件下载；页面中的图片（含 data URI）、彩色按钮、输入框、密码框、下拉框、复选框可正常显示和交互；首次打开会自动安装本地运行时依赖包；若缺少系统 CA 证书会尝试通过 apk 联网补装（离线时仅提示，不影响本地页面）。下载保存到 `/root/下载`。mcjs.link 的 Minecraft 需要 WebGL2，会引导到 Firefox（Mesa llvmpipe 软件 WebGL2）。
+- 浏览器：支持 JavaScript（ECMAScript 5.1）、外部 JavaScript 脚本（`<script src="...">`，含 `file:`、`http(s):` 与 `data:` 地址）、本地页面、HTTP/HTTPS、超链接跳转与文件下载；页面中的图片（含 data URI）、彩色按钮、输入框、密码框、下拉框、复选框可正常显示和交互；首次打开会自动安装本地运行时依赖包；若缺少系统 CA 证书会尝试通过 apk 联网补装（离线时仅提示，不影响本地页面）。下载保存到 `/root/下载`。mcjs.link 的 Minecraft 需要 WebGL2，会引导到 Firefox（Mesa llvmpipe 软件 WebGL2）。
 - 文档目录：`/root/文档`、`/root/桌面`、`/root/下载`、`/root/图片`、`/root/录像`；画图保存的图片在 `/root/图片`，屏幕录像保存在 `/root/录像`。
 - 右键菜单：桌面、桌面图标、窗口标题栏、任务栏（开始按钮/任务按钮/时钟/托盘/空白处）均可右键。
 - 桌面文件操作：新建文件夹/文本文档、重命名、删除到回收站、查看属性、拖动排列、自动排列与排序、F5 刷新。
@@ -131,20 +142,48 @@ c10aedc9726ad1511243bb99847cf50f7f5916bdb10cd7724aed4e6bdbc26967
 - 网络：按第三节配置为 **桥接 Wi-Fi**，系统通过 DHCP 获取局域网地址；可在终端用 `ifconfig`、`ping` 检查。
 - 系统盘数据保存在目标 raw 磁盘镜像中，重启后保留。
 
-### 26.6 新增功能
+### 26.9 新增功能
 
-- **Office 365 与主题**：组件选择、补装和启动状态可重复操作；高对比度主题、窗口按钮与 Office 对话框同步适配，安装失败会显示真实原因。
-- **开始菜单与窗口交互**：长菜单支持滚动与虚线滚动条，鼠标滚轮兼容 `/dev/input/mice`；窗口四边和四角均可拖动缩放，X11 代理指针坐标按实际显示比例换算。
-- **完整多语言**：桌面、开始菜单、任务栏、设置、AI、Agent Studio、归档、磁盘、快照、传感器与媒体界面统一本地化；系统 locale 与终端、XFCE 启动环境保持一致。
-- **原生 Markdown 与中文拼音**：赛博义体支持标题、粗斜体、代码复制、表格和简单数学；中文输入法提供浮动候选窗与数字选词。
-- **AI 命令解释与 Agent Studio**：命令助手可解释用途、参数、风险与警告；Agent Studio 提供权限级别、搜索可视化、思考/工具轨迹、修改文件列表和上下文压缩确认，危险操作始终需要二次确认。
-- **微信双路线**：开始菜单提供微信 Wine / Arch / 两者都装入口，按当前架构与已安装组件自动选择可用路线。
-- **万能压缩**：读取 ZIP、7z、RAR、TAR、TAR.GZ、TAR.XZ、TAR.ZST，创建 ZIP 或 TAR.GZ；解压拒绝路径穿越、链接、特殊文件和加密成员，覆盖前必须确认。
-- **磁盘管理**：DiskGenius 风格 GPT/MBR 分区列表，支持创建、删除、调整容量、格式化、备份和恢复分区表；系统盘与数据盘默认锁定，所有修改均需两次确认。
-- **资源、传感器与抓包**：资源雷达显示 CPU/内存/网络/磁盘曲线，传感器页读取温度、风扇和电池；数据包嗅探器仅捕获本机 IPv4 TCP/UDP/ICMP 元数据，不自动修改共享网络或防火墙。
-- **系统快照**：可创建带说明的目录快照并恢复到明确选择的目标；恢复会覆盖快照内的现有文件，必须经过两次醒目确认。
-- **屏幕录像机**：开始 → 程序 → 屏幕录像机，F9 开始、F10 停止；直接捕获 `/dev/fb0`，保存 H.264 MP4 到 `/root/录像`，自动检查剩余空间并在停止时完成文件封装。
-- **音视频播放**：开始 → 程序 → 媒体播放器，或在文件管理器中双击常见音视频文件；FFplay 在 X11 代理内播放，SDL 使用 X11 视频与 ALSA 音频，关闭代理或打开下一个文件会安全停止当前播放。
+> 26.8 及更早版本引入的功能（嵌套系统与沙盒、安装器用户与密码、Win95 图形登录界面、用户账户管理、无障碍工具、打印中心与 PDF 打印、内置中文输入法、编码转换器、桌面图标标签换行、浏览器外部脚本，以及 Windows 11 沙盒、微信三路线、内核加固、Office 365、完整多语言、原生 Markdown 与拼音输入法、AI 命令解释与 Agent Studio、万能压缩、磁盘管理、资源雷达与传感器、系统快照、屏幕录像机、媒体播放器等）在 26.9 中全部保留。
+
+- **MC龙之崛起（v0.7）加入系统**：游戏源码随仓库放在 `game-v0.7/` 目录（成品 Linux ARM64 包由维护者另行上传 Release，不随源码提交）。入口在 **开始 → 程序 → MC龙之崛起**、**游戏**菜单（桌面图标「游戏」或 开始 → 程序 → 游戏）与 **开始 → 运行**（输入 `mcdragon` 或 `MC龙之崛起`）。游戏本体是 Electron（glibc）程序，而桌面运行在 Alpine（musl）上，因此由 `/usr/bin/win95-mc-dragon` 启动器在 **X11 嵌套代理**窗口里通过 Arch Linux ARM（glibc）子系统运行：
+  - 自动在 `/opt/game-v0.7`、`/root/游戏/game-v0.7`、`/root/下载/game-v0.7`、`/root/桌面/game-v0.7`、`/root/game-v0.7` 中查找已解压的游戏；
+  - 没找到目录时，在 `/root/下载`、`/root/桌面`、`/root/共享`、`/opt` 中查找安装包 `MC龙之崛起-v0.7-Linux-arm64.tar.gz` 并自动解压到 `/opt/game-v0.7`；
+  - 首次运行自动安装 Arch Linux ARM 子系统（约 800MB）与 Electron 运行依赖（GTK3 / NSS / ALSA / GBM 等，pacman 走清华 TUNA 镜像），并复制进 `/opt/archlinux/opt/game-v0.7`；
+  - 用 SwiftShader 软件渲染（`--enable-unsafe-swiftshader --no-sandbox`）启动，安装进度显示在「安装进度」窗口，日志在 `/tmp/win95-mc-dragon.log`；
+  - 未安装游戏时双击入口会弹出安装说明（可一键打开 `/root/下载`），游戏菜单里的状态说明会显示「已检测到 v0.7」「发现 v0.7 安装包」或「未安装」。
+- **嵌套系统沙盒：隔离、共享与再嵌套**：每个沙盒拥有**独立家目录** `/root/.win95-sandbox/l1`（第 2 层为 `l2`、第 3 层为 `l3`）：沙盒里的桌面、文档、下载、图片、终端 HOME 与桌面设置都指向自己的目录，首次进入时只复制一份主桌面的示例文档与 `.desktop` 快捷方式，此后在沙盒里新建、修改、删除文件都不会影响主桌面。主桌面与各层沙盒之间只有 `/root/.win95-sandbox/共享` 这一个共享文件夹互通（沙盒桌面的“共享文件夹”图标、家目录里的 `共享` 链接、窗口菜单“打开沙盒共享文件夹/打开沙盒家目录”都可进入）。沙盒内部**仍可继续新建沙盒**（最多 3 层，达到上限后入口隐藏并给出说明）；沙盒不自动启动屏保，也不允许在沙盒内切换到 XFCE 桌面。同时修复了嵌套沙盒「假死」：嵌套子桌面按需渲染、缓存缩放列映射并限制到约 30fps。
+- **Box64 安装更稳**：Box64 固定版本源码支持直连 GitHub 与多个加速镜像（gh-proxy / ghfast / ghproxy / mirror.ghproxy）逐个下载，必须通过 SHA256 与 gzip 校验才采用；兼容 CMake 4（`CMAKE_POLICY_VERSION_MINIMUM=3.5`）与 GCC 14/15 的编译告警，按内存自动选择 `make -j1` / `-j2` 并在失败时回退 `-j1`。
+- **性能优化**：桌面背景按「尺寸 / 背景样式 / 主题（调色板）」缓存，整屏重绘时直接整块拷贝（默认抖动纹理从约 39 万次逐像素写入降为一次内存拷贝）；嵌套子桌面按需渲染并缓存缩放列映射。
+- **版本升级**：安装镜像、系统、PowerShell 与设置中心的版本号统一为 26.9，`/etc/win95-version` 记录 `VERSION=26.9`。
+
+### 26.8 新增功能
+
+> 26.7 及更早版本引入的功能（Windows 11 沙盒、微信三路线、内核加固、Office 365、完整多语言、原生 Markdown 与拼音输入法、AI 命令解释与 Agent Studio、万能压缩、磁盘管理、资源雷达与传感器、系统快照、屏幕录像机、媒体播放器等）在 26.8 中全部保留。
+
+- **嵌套系统 + Windows 95 Linux 沙盒**：开始 → 程序 → **嵌套系统（Windows 95 Linux 沙盒）**。在 Win95 桌面窗口里再启动一个完整的 800×600 Win95 Linux 子桌面（独立桌面、开始菜单、窗口、任务栏与桌面图标），画面按比例缩放到窗口内显示；鼠标与键盘事件映射进子桌面，子桌面里可以继续打开记事本、画图、扫雷、计算器等应用。每个沙盒拥有**独立家目录** `/root/.win95-sandbox/l1`（第 2 层为 `l2`、第 3 层为 `l3`）：沙盒里的桌面、文档、下载、图片、终端 HOME 与桌面设置都指向自己的家目录，首次进入时只复制一份主桌面的示例文档与 `.desktop` 快捷方式，此后在沙盒里新建、修改、删除文件都不会影响主桌面。主桌面与各层沙盒之间只有 `/root/.win95-sandbox/共享` 这一个共享文件夹互通（沙盒桌面的“共享文件夹”图标、家目录里的 `共享` 链接、窗口菜单“打开沙盒共享文件夹/打开沙盒家目录”都可进入）。沙盒内部**仍可继续新建沙盒**（最多 3 层，达到上限后入口隐藏并给出说明）；沙盒不自动启动屏保，也不允许在沙盒内切换到 XFCE 桌面。窗口菜单提供“重启嵌套系统”“重置嵌套系统…”“打开沙盒共享文件夹”“打开沙盒家目录”；按 `Ctrl+Alt+Esc` 或关闭窗口即可退出当前层沙盒。
+- **安装器用户与密码设置**：安装盘确认目标磁盘后，会询问是否创建普通用户；选择“创建普通用户”进入“用户与密码”页，可添加多个普通用户（用户名合法性校验、不与 root 重名）、为每个用户设置或修改密码、设置 root 密码，并切换“启动登录界面：开/关”。所有账户信息在解压系统后写入目标系统盘（SHA-512 crypt 密码哈希，与 `/etc/shadow` 兼容）；选择“跳过”则保持默认免登录桌面。
+- **Win95 图形登录界面**：启用登录界面后，系统启动先显示 Win95 风格登录框。用户名输入框既可手动输入，也可点击右侧下拉箭头从已有账户中选择；输入时会实时提示账户是否存在、是否已设置密码；输入密码（掩码显示）后按回车或点“确定”校验，密码错误、账户不存在或账户被锁定都会给出明确提示并可重试；`Ctrl+Alt+Del` 清空表单。登录成功后进入桌面并记住上次登录用户；注销后返回登录界面而不是直接重启桌面。
+- **用户账户与登录**（开始 → 设置 → **用户账户与登录**）：安装后也可以随时管理账户——添加/删除普通用户、设置或清除密码、锁定/解锁账户、设置 root 密码、切换是否启用登录界面，并查看上次登录用户。
+- **无障碍工具**（开始 → 程序 → **辅助功能**）：一页集中管理高对比度主题（`Palettes[2]`）、大号鼠标指针（2× 放大）、屏幕放大镜（右上角 2× 放大鼠标附近区域并显示红色十字准星）、减少动态效果（关闭屏保与动画）、屏幕键盘、内置中文输入法；每项切换后立即生效并保存到 `/root/.config/win95/desktop.json`，提供“恢复默认设置”与快捷键说明。
+- **打印中心与 PDF 打印**（开始 → 程序 → **打印中心**）：内置虚拟打印机“Microsoft Print to PDF”，同时自动列出系统 CUPS 打印机（`lpstat -e`）；可设置默认打印机、打印测试页、打开打印文件夹（默认 `/root/打印`）、查看打印任务记录（`/root/.config/win95/print-jobs.log`）。**记事本**与**画图**的“文件 → 打印(P)…”（Ctrl+P）会把当前文本/图像排版为 A4 多页 PDF（纯 Go 生成，中英文自动换行、页码、图像等比缩放），CUPS 打印机则通过 `lp` 提交任务。
+- **内置中文输入法（更完善、覆盖更多输入框）**：无需嵌套代理或外部输入法，除桌面快速查找（聚光灯）、运行框、各类输入框、记事本、AI 助手、Agent Studio 外，还扩展到**浏览器网页表单、终端、下载器地址栏、文件对话框文件名、包管理器搜索、网络中心目标、抓包过滤器、PowerShell 与 PowerShell ISE**等绝大多数输入框，均可用拼音输入中文；`Ctrl+Shift+Space` 切换输入法，`Ctrl+Alt+K` 打开屏幕键盘。
+- **编码转换器**（开始 → 程序 → **编码转换器**）：输入文字或编码，选择输入/输出格式即可互相转换，支持 UTF-8、UTF-16LE/BE 十六进制、Unicode 码点（`U+XXXX`）、Base64 与 GBK；“UTF-8→UTF-16”一键把中文转成 UTF-16 编码，“⇄交换”用输出反查输入，结果可一键复制。当字节与格式不匹配、字符无法表示或十六进制输入非法时，会显示**红色警告提醒可能出现乱码（乱码）**，并说明原因（如把 GBK 字节当 UTF-8 解码）。输入/输出格式均为可展开的下拉框，输入框同样支持内置中文拼音输入法。
+- **桌面图标标签自动换行**：图标标签最多显示两行、每行不超过 82 像素，优先在空格处断行，过长时以省略号截断；修复了长文件名（如 PPT 文件名）溢出列宽、与相邻图标标签重叠的问题。
+- **浏览器外部脚本支持**：页面 `<script src="...">` 支持加载外部 JavaScript（`file:`、`http(s):` 与 `data:` 脚本），并修复了“不支持外部脚本”的显示错误。
+- **专属彩蛋**：在 Win95 桌面新建一个文件夹，依次重命名为“现在，就是你们一直在等待的时刻”→“我们自豪地呈现，供您观赏”→“Windows 95 Linux 产品团队！”，然后双击该文件夹，会触发 26.8 专属彩蛋（Windows 95 风格的滚动致谢与团队署名）；原有的惊喜彩蛋（开始 → 设置 → 危险操作…蓝屏、死手系统、视觉整活）全部保留。
+- **版本升级**：安装镜像、系统、PowerShell 与设置中心的版本号统一为 26.8，`/etc/win95-version` 记录 `VERSION=26.8`。
+
+### 26.7 新增功能
+
+> 26.6 及更早版本引入的功能（Office 365、完整多语言、原生 Markdown 与拼音输入法、AI 命令解释与 Agent Studio、万能压缩、磁盘管理、资源雷达与传感器、系统快照、屏幕录像机、媒体播放器等）在 26.7 中全部保留。
+
+- **Windows 11 沙盒**：开始 → 程序 → **Windows 11 沙盒（Wine 11 隔离环境）**。使用独立 Wine 前缀 `/root/.win11-sandbox`，与微信 Wine 路线共用 Box64 + x86_64 Wine 11 运行时 `/opt/win95-wine-x64`（缺少运行时时会先自动安装）。窗口菜单提供“安装/初始化沙盒”“打开沙盒桌面”“重置沙盒…”“刷新状态(F5)”，以及“运行 Windows 程序…”“打开沙盒 C: 盘”；沙盒桌面以 `explorer /desktop=win11,1024x768` 虚拟桌面嵌在 X11 代理窗口中。日志在 `/var/log/win95-win11-sandbox.log` 并实时显示在窗口里。它是 Wine 兼容环境而非完整虚拟机，Windows 内核驱动与 UWP 商店应用不受支持。
+- **微信三路线**：点击“微信 WeChat”会弹出路线选择——**Wine 版**（Box64 + x86_64 Wine 11，约 4 GB）、**MUSL 版**（实验，gcompat 直接运行官方 Linux ARM64 微信，约 1.5 GB）、**Arch 原生版**（约 5 GB）和**全部分流**（约 10 GB，按 wine → musl → arch 依次安装）。MUSL 版装在 `/opt/wechat-musl`，用 `patchelf` 修正 RUNPATH，由 `/usr/bin/win95-wechat-musl-run` 启动，日志 `/var/log/win95-wechat-musl-setup.log`；三条路线共用 `/var/cache/win95/WeChatLinux_arm64.deb` 缓存；任一路线失败都会如实上报，不会假装成功。
+- **磁盘管理读写修复**：分区创建、删除、调整、恢复分区表和格式化后会强制内核重新扫描分区表，设备节点过期时自动重试，修复磁盘管理里的读写报错（no such file or directory、设备身份/大小不匹配等）。
+- **内核加固**：新装系统的引导参数加入 `init_on_alloc=1 init_on_free=1 slab_nomerge page_alloc.shuffle=1 randomize_kstack_offset=on`；开机时应用 `/etc/sysctl.d/90-win95-hardening.conf`（`kptr_restrict=2`、`dmesg_restrict=1`、Yama `ptrace_scope=1`、`unprivileged_bpf_disabled=1`、`perf_event_paranoid=3`、`bpf_jit_harden=2`、`kexec_load_disabled=1`、地址布局随机化、反向路径过滤、禁用重定向等），内核不支持的项会自动跳过。引导参数只随新安装镜像写入；已安装 26.6 的系统通过 OTA 升级到 26.7 会得到 sysctl 加固、沙盒、MUSL 微信与磁盘管理修复，若要让新引导参数生效需重新安装或手动修改 EFI 分区里的 `loader/entries/win95.conf`。
+- **局域网快传页面字体**：与电脑互传文件的局域网快传页面改用仿宋/楷体/宋体与像素按钮字体。
+- **下载与超时修复**：OTA 下载的“连续无数据”超时从 45 秒放宽到 90 秒，并改进线路重试。
 
 ### 应用与软件安装
 
@@ -188,7 +227,7 @@ c10aedc9726ad1511243bb99847cf50f7f5916bdb10cd7724aed4e6bdbc26967
   win95-arch-repair --check  # 只检查，不修改
   ```
   修复工具会：创建 `/var/lib/pacman/local` 与 `/var/lib/pacman/sync`；从缓存的 `ArchLinuxARM-aarch64-latest.tar.gz` 恢复被删掉的 local 数据库（压缩包不在时重新下载并解压基础系统）；当 `/etc/ssl/certs/ca-certificates.crt` 缺失或被 `update-ca-trust` 清空时，复制 Alpine 自带的 Mozilla 根证书包；写入带 `/` 根挂载项的 `/etc/mtab`（否则 pacman 提交事务时报 `could not determine filesystem mount points` 或 `could not determine cachedir mount point`）；HTTPS 因证书问题失败时自动把 mirrorlist 切换到 `http://mirrors.tuna.tsinghua.edu.cn/archlinuxarm/...`。日志在 `/var/log/win95-arch-repair.log`。
-- **微信 WeChat**：开始 → 程序 → **微信 WeChat**。首次运行会按顺序自动准备：X11 运行库 + Mesa 图形组件 → Arch glibc 子系统 → 官方 ARM64 微信安装包（约 200 MB，来自 `dldir1v6.qq.com`，失败时自动换用 `dldir1.qq.com`）→ 用 pacman 从清华镜像安装运行库，然后在 Win95 的 X11 嵌套代理窗口中启动微信（`DISPLAY=:1`），不会切换控制台。首次总下载量约 1.5 GB，需要约 5 GB 空闲磁盘和稳定网络；“安装进度”窗口会显示下载字节数、pacman 的 `(n/m)` 安装进度和阶段日志，关闭窗口不会中断安装。日志在 `/var/log/win95-wechat-setup.log`。微信以 `--no-sandbox` 运行在 root 用户下（Chromium/CEF 应用在 root 下的常规做法）。
+- **微信 WeChat**：开始 → 程序 → **微信 WeChat**。自 v26.7 起点击后会弹出路线选择：**Wine 版**（Box64 + x86_64 Wine 11，约 4 GB）、**MUSL 版**（实验，gcompat 直接运行官方 Linux ARM64 微信，约 1.5 GB）、**Arch 原生版**（约 5 GB）与**全部分流**（依次安装三条路线，约 10 GB）；终端也可直接运行 `win95-wechat-install wine|musl|arch|both|all`（`both` 为 Wine + Arch）。以下详述 **Arch 原生版**：首次运行会按顺序自动准备：X11 运行库 + Mesa 图形组件 → Arch glibc 子系统 → 官方 ARM64 微信安装包（约 200 MB，来自 `dldir1v6.qq.com`，失败时自动换用 `dldir1.qq.com`）→ 用 pacman 从清华镜像安装运行库，然后在 Win95 的 X11 嵌套代理窗口中启动微信（`DISPLAY=:1`），不会切换控制台。首次总下载量约 1.5 GB，需要约 5 GB 空闲磁盘和稳定网络；“安装进度”窗口会显示下载字节数、pacman 的 `(n/m)` 安装进度和阶段日志，关闭窗口不会中断安装。日志在 `/var/log/win95-wechat-setup.log`。微信以 `--no-sandbox` 运行在 root 用户下（Chromium/CEF 应用在 root 下的常规做法）。
   - **安装包路径**：`/var/cache/win95/WeChatLinux_arm64.deb` 在 Alpine 侧，chroot 里看不到它。安装器会先复制到 `/opt/archlinux/tmp/win95-wechat.deb`，再在 chroot 内用 `bsdtar` 按 `dpkg -x` 的方式解压到 `/opt/wechat`。
   - **libandromeda.so 报错的手动修复**：如果你自己解压后运行 `./wechat` 出现 `error while loading shared libraries: libandromeda.so`，说明动态库搜索路径没有指向解压目录，或内核拒绝了可执行栈标记。按下面的顺序在 chroot 内修复（先运行 `win95-arch-mounts`，否则 X11 和 DBus 也连不上）：
     ```sh
@@ -295,7 +334,7 @@ c10aedc9726ad1511243bb99847cf50f7f5916bdb10cd7724aed4e6bdbc26967
 
 - 开始菜单底部：**注销(L)…**、**重新启动(R)…**、**关闭计算机(U)…**，都会弹出 Win95 风格的确认框。
 - 关闭计算机调用 BusyBox `poweroff`，重新启动调用 `reboot`；GUI 不是 PID 1，因此不使用会返回 EPERM 的 `reboot(2)` 系统调用。
-- 注销会让 `win95gui` 以退出码 42 结束，`startgui` 显示英文注销提示，按回车重新进入 Win95 桌面。
+- 注销会让 `win95gui` 以退出码 42 结束；若系统启用了登录界面，`startgui` 会直接重新启动图形登录界面，登录后回到 Win95 桌面；未启用登录界面时保留英文注销提示，按回车重新进入 Win95 桌面。
 - **彩蛋**：“开始 → 设置 → 危险操作…”会显示全屏经典蓝屏（伪异常码、寄存器与栈内容），约 1 秒后按任意键返回；不会损坏系统或文件。
 - **死手系统**：开始菜单中的红色“死手系统（核反击）…”会要求输入四位授权密码 `0000`，随后显示 10 秒发射倒计时；点“取消发射”可中止。若不取消，屏幕会先闪红约 1.6 秒，再显示蓝屏 `System Override: Nuclear Strike Confirmed.`，按任意键即可返回桌面。全程只是模拟，不会关机或删除数据。
 
@@ -362,16 +401,16 @@ Office 组件不随系统镜像打包，首次使用时从 Alpine 软件源下�
   - `win95-download-watch` 会监视 `/root/下载`，新文件出现后发送“下载完成”通知；X11 程序退出时也会发送通知。
   - 通知队列不会因为代理窗口打开而丢失。
 
-> Office 组件按需安装，其余新功能随系统镜像安装。26.3 首次引入 WIN95SUPER 超级分区与 A/B 双插槽；已安装 26.5 的系统可直接通过 OTA 升级到 26.6，不必重装。更早的单根分区版本仍需用安装镜像重装一次，之后即可持续 OTA 更新。
+> Office 组件按需安装，其余新功能随系统镜像安装。26.3 首次引入 WIN95SUPER 超级分区与 A/B 双插槽；已安装 26.8 的系统可直接通过 OTA 升级到 26.9，不必重装。更早的单根分区版本仍需用安装镜像重装一次，之后即可持续 OTA 更新。
 
 ### 系统更新（OTA）
 
-- **版本关系**：本次发布的系统版本是 **26.6**，已内置更新客户端，26.6 的安装镜像、更新包、SHA-256 与 `latest.json` 随本次 Release 全部上传。已安装 26.5 的系统打开“系统更新”即可下载并升级到 26.6。版本号按 26.0、26.1、26.2… 递增：26.6 之后的下一个版本是 **26.7**。
+- **版本关系**：本次发布的系统版本是 **26.9**，已内置更新客户端，26.9 的安装镜像、更新包、SHA-256 与 `latest.json` 随本次 Release 全部上传。已安装 26.8 的系统打开“系统更新”即可下载并升级到 26.9。版本号按 26.0、26.1、26.2… 递增：26.9 之后的下一个版本是 **26.10**。
 - **入口**：开始 → 设置 → **Windows 更新**，或 开始 → 程序 → **系统更新**。窗口显示当前版本、运行插槽、状态、进度、更新说明与日志。
 - **检查更新**：客户端读取
   `https://github.com/xiaobai-win95/win95-linux/releases/latest/download/latest.json`，
   比较版本号并显示更新说明。也可以按 F5 或菜单“更新 → 检查更新”。
-- **国内网络与镜像**：默认**并行探测** GitHub 直连与公共加速镜像（`gh-proxy.com`、`ghfast.top`、`ghproxy.net`、`ghproxy.cn`），清单以最先返回的有效源为准；下载前先用 1 字节请求测速，按快慢依次尝试，失败自动换源并沿用 `.part` 续传。单个源超时限制：清单 12 秒、连接 8 秒、下载连续 45 秒无数据即切换。
+- **国内网络与镜像**：默认**并行探测** GitHub 直连与公共加速镜像（`gh-proxy.com`、`ghfast.top`、`ghproxy.net`、`ghproxy.cn`），清单以最先返回的有效源为准；下载前先用 1 字节请求测速，按快慢依次尝试，失败自动换源并沿用 `.part` 续传。单个源超时限制：清单 12 秒、连接 8 秒、下载连续 90 秒无数据即切换（26.7 起由 45 秒放宽）。
   可在 `/etc/win95-ota.conf` 自定义：
   - `MANIFEST_URL=<完整地址>`：改用自建/Gitee 等清单；
   - `MIRROR=<前缀或含 {url} 的模板>`：可写多行，写了就替换内置镜像列表；
@@ -393,14 +432,14 @@ Office 组件不随系统镜像打包，首次使用时从 Alpine 软件源下�
   ```
   两个插槽共享整个超级分区的剩余空间，不需要预先划分固定大小的 B 分区。安装器与更新客户端占用的是“当前系统 + 用户数据 + 一个更新包”的空间。
 - **版本文件**：`/etc/win95-version` 包含 `VERSION=`、`BUILD=`、`SLOT_LAYOUT=super-v1`；终端可用 `cat /etc/win95-version` 查看。
-- **GitHub 发布约定（26.4 起）**：每个 Release（标签如 `v26.6`）上传完整交付物：
+- **GitHub 发布约定（26.4 起）**：每个 Release（标签如 `v26.9`）上传完整交付物：
   - `win95-installer-aarch64.img`、`win95-installer-aarch64.img.sha256`；
-  - `win95-ota-26.6-aarch64.tar.gz`、`win95-ota-26.6-aarch64.tar.gz.sha256`；
+  - `win95-ota-26.9-aarch64.tar.gz`、`win95-ota-26.9-aarch64.tar.gz.sha256`；
   - `latest.json`（内容由构建脚本生成，`package.url` 指向该 Release 的更新包）。
-  **26.6 安装镜像、更新包、SHA256 与 latest.json 全部上传**；已安装 26.5 的虚拟机可直接 OTA 升级，新虚拟机用 26.6 镜像全新安装。
+  **26.9 安装镜像、更新包、SHA256 与 latest.json 全部上传**；已安装 26.8 的虚拟机可直接 OTA 升级，新虚拟机用 26.9 镜像全新安装。
   只有挂在 **latest release** 上的 `latest.json` 会被 `releases/latest/download/` 解析；客户端不读取 Release 正文。
-  **本机构建也会在 `out/` 留下旧版本的更新包与清单，不要上传**；26.6 的 Release 发布后，其 `latest.json` 才会被客户端读取。
-  构建 26.6 时可用 `VERSION=26.6 OTA_NOTES="更新说明…" ./build-installer.sh` 生成对应版本的镜像、更新包与清单。下一版本号为 26.7。
+  **本机构建也会在 `out/` 留下旧版本的更新包与清单，不要上传**；26.9 的 Release 发布后，其 `latest.json` 才会被客户端读取。
+  构建 26.9 时可用 `VERSION=26.9 OTA_NOTES="更新说明…" ./build-installer.sh` 生成对应版本的镜像、更新包与清单。下一版本号为 26.10。
 - **与 Android 虚拟 A/B 的差别**：本系统没有 Android 的 liblp 超级分区元数据、dm-linear / dm-snapshot、update_engine、boot_control HAL 与 AVB/dm-verity 验证链。这里用 ext4 目录 + 文件级硬链接快照实现同样的用户体验（共享超级分区、后台写备用槽、试用与自动回退），不是 Android 的块级快照。OTA 只替换根文件系统；内核、initrd 与 `BOOTAA64.EFI` 仍在 EFI 分区上，不随 OTA 更新。如果未来版本需要换内核，需发布新的安装镜像。
 - **离线或 GitHub 不可达**：检查更新会显示失败原因，不影响当前系统；可以照常使用。更新包 SHA-256 校验失败会拒绝安装。
 
@@ -444,7 +483,7 @@ Office 组件不随系统镜像打包，首次使用时从 Alpine 软件源下�
   /usr/bin/switch-to-xfce
   ```
 - 确认 UTM 的指针设备是 **USB Tablet**（或默认 USB 鼠标）；PS/2 设备在部分 Apple 虚拟化配置下不会被自动识别。
-- 桌面上找不到“切换到 XFCE 桌面”时，确认镜像为 26.6 且没有被旧版快捷方式缓存覆盖；开始 → 程序 → “切换到 XFCE 桌面”与桌面图标使用同一个入口，也可以直接执行 `/usr/bin/switch-to-xfce`。
+- 桌面上找不到“切换到 XFCE 桌面”时，确认镜像为 26.9 且没有被旧版快捷方式缓存覆盖；开始 → 程序 → “切换到 XFCE 桌面”与桌面图标使用同一个入口，也可以直接执行 `/usr/bin/switch-to-xfce`。
 
 **微信报 libandromeda.so 或其它共享库找不到**
 
@@ -488,7 +527,7 @@ Office 组件不随系统镜像打包，首次使用时从 Alpine 软件源下�
 
 **微信第一次启动很慢、失败，或提示空间不足**
 
-- 微信首次运行需要依次下载：Arch Linux ARM 根文件系统（约 800 MB）、Xvfb/Mesa（约 200 MB）、微信官方 ARM64 安装包（约 200 MB），以及 pacman 运行库（约几百 MB）。总下载量约 1.5 GB，视网络情况可能需要 10–40 分钟。
+- Arch 原生版首次运行需要依次下载：Arch Linux ARM 根文件系统（约 800 MB）、Xvfb/Mesa（约 200 MB）、微信官方 ARM64 安装包（约 200 MB），以及 pacman 运行库（约几百 MB）。总下载量约 1.5 GB，视网络情况可能需要 10–40 分钟。Wine 版与 MUSL 版的下载量、日志和安装路径见上文“微信三路线”及常见问题。
 - 所需空闲磁盘约 5 GB；建议目标磁盘 16 GiB。可用 `df -h /opt` 检查。
 - 如果 `pacman` 或安装脚本提示空间不足，日志现在会记录操作前的实际可用空间。Arch 解压后约 2 GB，微信运行库与缓存另需约 1.5–2 GB。安装器会按**安装时的磁盘大小**把根分区一直做到磁盘末尾；如果安装完成后才扩大虚拟磁盘，旧分区不会自动变大，需要重新安装，或先用分区工具扩展根分区。
 - 下载支持断点续传；失败后再次点击“微信 WeChat”或“Arch Linux”会继续。Arch 基础包会按 TUNA → 中科大 → 北外 → 美国 FL → 官方自动换源，HTTP 状态码与错误会写入日志。如果所有镜像都返回 403（常见于镜像站拦截该出口 IP 或拦截 BusyBox 的请求），可手动导入：
@@ -518,6 +557,14 @@ Office 组件不随系统镜像打包，首次使用时从 Alpine 软件源下�
   - `/var/log/win95-wechat-setup.log`（微信安装）
 - Arch 子系统装在 `/opt/archlinux`，官方微信装在 `/opt/archlinux/opt/wechat`。安装完成后 `pacman -Q` 可查看已安装的运行库。
 - 微信在 Xvfb `:1` 的 X11 嵌套代理窗口中运行；首次登录请用手机扫码。若窗口没有出现，查看 `/tmp/win95-xvfb.log` 与 `/tmp/win95-x11-app.log`。
+
+**微信 MUSL 版、Wine 版或 Windows 11 沙盒安装失败**
+
+- 日志位置：MUSL 版 `/var/log/win95-wechat-musl-setup.log`；Wine 版 `/var/log/win95-wechat-wine-setup.log`、`/var/log/win95-wechat-wine-run.log`；沙盒 `/var/log/win95-win11-sandbox.log`。日志会记录每一步下载、解包与报错原因。
+- MUSL 版装在 `/opt/wechat-musl`，在 Alpine 上用 `gcompat` 直接运行官方 Linux ARM64 微信；属于实验路线，部分依赖或字体可能不完整。
+- Wine 版与 Windows 11 沙盒共用 `/opt/win95-wine-x64`（Box64 + x86_64 Wine 11 运行时，首次需下载较大运行时），Wine 前缀分别为 `/root/.wine-wechat-x64` 与 `/root/.win11-sandbox`；三条微信路线共用 `/var/cache/win95/WeChatLinux_arm64.deb` 缓存。
+- 沙盒是 Wine 兼容环境而非完整虚拟机，Windows 内核驱动与 UWP 商店应用不受支持；空间不足或网络问题见上一条。
+- Box64 源码下载：Wine 版与 Windows 11 沙盒首次安装会下载固定提交的 Box64 源码（`/var/cache/win95/box64-<commit>.tar.gz`，校验 SHA-256）。除 GitHub 直连外会自动依次尝试 `gh-proxy.com`、`ghfast.top`、`ghproxy.net`、`mirror.ghproxy.com` 等镜像，只有 SHA-256 与 gzip 校验通过才会使用；全部失败时日志会逐个列出失败源。编译阶段已兼容 CMake 4（自动加 `CMAKE_POLICY_VERSION_MINIMUM=3.5`）与 GCC 14/15 新默认值，并按内存自动选择 `make -j1/-j2`（失败自动退回 `-j1`，可用 `WIN95_BOX64_JOBS` 指定并行度），避免小内存虚拟机被误报为“编译错误”。
 
 **方块世界 3D 画面卡顿，或想用 GPU**
 
@@ -621,6 +668,15 @@ Office 组件不随系统镜像打包，首次使用时从 Alpine 软件源下�
 - 软件包管理器（apk）只管理 Alpine（musl）v3.24 仓库中的包。需要 Arch/glibc 软件时，请在开始菜单安装 **Arch Linux (glibc / pacman)**，然后用 `pacman -S 包名`（清华 TUNA 源）；两个包管理器互不影响。
 - X11 图形程序由“X11 嵌套代理”在 Win95 窗口中运行（Xvfb `:1`，不需要切换控制台）；包管理器生成图形快捷方式后直接双击即可，开始 → 运行里也能输入程序名。仅支持 Wayland 的程序无法在代理中运行；命令行程序仍可在 Win95 终端正常使用。
 - 安装内容写入系统盘，重启后保留；目标盘只有 8–10 GiB 时，避免安装微信/Arch 这类体积较大的软件。
+
+**MC龙之崛起 打不开、提示未检测到游戏或一直停在准备界面**
+
+- 入口：开始 → 程序 → MC龙之崛起（或桌面「游戏」菜单 / 开始 → 运行 输入 `mcdragon`）。
+- 游戏是 Electron（glibc）程序，需要先把 Linux ARM64 版 `MC龙之崛起-v0.7-Linux-arm64.tar.gz` 下载到 `/root/下载`（或手动解压到 `/opt/game-v0.7`），再双击入口；启动脚本会自动解压、安装 Arch Linux ARM 子系统与 Electron 依赖。
+- 首次运行需要约 1.5–2 GB 可用磁盘空间与网络（Arch 子系统约 800MB，Electron 依赖数百 MB）。进度显示在“安装进度”窗口，详细日志在 `/tmp/win95-mc-dragon.log` 与 `/tmp/win95-mc-dragon-pacman.log`。
+- 如果停在“正在安装 Arch Linux ARM 子系统”，请确认虚拟机可以联网（浏览器能打开网页）后重试；Arch 安装日志在 `/var/log/win95-arch-bootstrap.log`。
+- 游戏画面显示在“X11 嵌套代理”窗口里，使用 SwiftShader 软件渲染，帧率会低于实体机。
+- 游戏存档与设置在 Arch 子系统的 `/opt/archlinux/root/.config/MC龙之崛起` 中；删除 `/opt/archlinux` 会一并清除游戏与存档。
 
 **想恢复干净状态**
 

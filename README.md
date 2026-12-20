@@ -10,12 +10,15 @@
 | `win95-ota-<版本>-aarch64.tar.gz.sha256` | 更新包 SHA-256 校验值 |
 | `latest.json` | 更新清单；**从 26.4 起**上传到 Release，客户端通过 `releases/latest/download/latest.json` 读取 |
 
-校验方法：
+校验方法（先进入你下载 Release 文件的目录，例如 `~/Downloads`；`.sha256` 文件要与待校验文件放在同一目录）：
 
 ```sh
-cd /Users/madic/aiwork/win95linux/out
+cd ~/Downloads
 shasum -a 256 -c win95-installer-aarch64.img.sha256
+shasum -a 256 -c win95-ota-26.9-aarch64.tar.gz.sha256
 ```
+
+Windows 可在 PowerShell 中执行 `Get-FileHash .\win95-installer-aarch64.img -Algorithm SHA256`，再与下方 SHA-256 或 `.sha256` 文件内容比对。
 
 镜像 SHA-256（随 v26.9 Release 上传）：
 
