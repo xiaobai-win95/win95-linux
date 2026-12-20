@@ -95,7 +95,7 @@ npm start
 ```
 
 自检（不需要 WebGL）：
-- `node server/test-logic.js`，应显示「通过 244 项，失败 0 项」。
+- `node server/test-logic.js`，应显示「通过 272 项，失败 0 项」。
 - `node server/test-mc.js`，应显示「通过 131 项，失败 0 项」。
 
 独立联机服务器（可选）：`node server/server.js [端口] [绑定地址]`，例如 `node server/server.js 44595 ::`。
@@ -109,7 +109,7 @@ npm run build:mac     # macOS: dmg(x64/arm64) + zip(arm64)
 npm run build:all     # 一次全平台
 ```
 
-本次实际产物（`dist/`，均已校验）：
+本次实际产物（`dist/`，均已校验，含「棉绵数量上限可设置」更新）：
 - `MC龙之崛起-v0.7-macOS-arm64.dmg` / `.zip`（已安装到 `/Applications/MC龙之崛起.app`）
 - `MC龙之崛起-v0.7-Windows-x64-便携版.zip`（内含可直接运行的 `MC龙之崛起.exe`）
 - `MC龙之崛起-v0.7-Linux-x64.tar.gz`、`MC龙之崛起-v0.7-Linux-arm64.tar.gz`（内含 `启动MC龙之崛起.sh`）
