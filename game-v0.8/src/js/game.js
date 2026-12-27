@@ -1087,19 +1087,40 @@
       if (self.ui) self.ui.renderOTA(info, silent);
       if (!silent) {
         if (info && info.available) U.toast('发现新版本 ' + info.version + '，可点击下载', 'good');
-        else U.toast(info && info.error ? '暂时无法连接 GitHub，稍后再试' : '当前已是最新版本（或仓库尚无发布）');
+        else U.toast(info && info.error ? '暂时无法连接 GitHub，稍后再试' : '当前已是最新版本' + (info && info.latestVersion ? '（' + info.latestVersion + '）' : ''));
       }
       return info;
     };
     if (window.mcDesktop && window.mcDesktop.otaCheck) {
       return window.mcDesktop.otaCheck().then(done, function (e) { return done({ available: false, error: String(e && e.message || e) }); });
     }
-    // 浏览器预览：直接请求 GitHub API（网络不可用时视为无新版本）
-    return fetch('https://api.github.com/repos/xiaobai-win95/mc-dragon-rising/releases/latest')
-      .then(function (r) { return r.ok ? r.json() : {noRelease:true}; })
-      .then(function (j) { return done(j && j.tag_name && !j.noRelease
-        ? { available: true, version: j.tag_name, notes: j.body || '', assets: (j.assets || []).map(function (a) { return { name: a.name, url: a.browser_download_url, size: a.size }; }), noRelease: false }
-        : { available: false, noRelease: true }); })
+    // 浏览器预览：列出游戏 Release（标签 game-vX.Y[.Z]）并与当前版本比较
+    const parseVer = function (t) {
+      const m = /^(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(String(t || '').replace(/^game-v/i, '').replace(/^v/i, ''));
+      return m ? [Number(m[1]), Number(m[2] || 0), Number(m[3] || 0)] : null;
+    };
+    const cur = parseVer((window.MC_VERSION || '0.8.1'));
+    return fetch('https://api.github.com/repos/xiaobai-win95/win95-linux/releases?per_page=50')
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (list) {
+        if (!Array.isArray(list)) return done({ available: false, noRelease: true });
+        let best = null, bestVer = null;
+        list.forEach(function (r) {
+          const m = /^game-v(\d+\.\d+(?:\.\d+)?)$/i.exec(String(r && r.tag_name || ''));
+          if (!m) return;
+          const v = parseVer(m[1]);
+          if (!v) return;
+          let newer = !bestVer;
+          if (bestVer) { for (let i = 0; i < 3; i++) { if (v[i] !== bestVer[i]) { newer = v[i] > bestVer[i]; break; } } }
+          if (newer) { best = r; bestVer = v; }
+        });
+        if (!best) return done({ available: false, noRelease: true });
+        let avail = false;
+        if (cur) { for (let i = 0; i < 3; i++) { if (bestVer[i] !== cur[i]) { avail = bestVer[i] > cur[i]; break; } } }
+        const assets = (best.assets || []).filter(function (a) { return !/\.blockmap$/i.test(a.name || ''); })
+          .map(function (a) { return { name: a.name, url: a.browser_download_url, size: a.size }; });
+        return done({ available: avail, version: 'v' + bestVer.join('.'), latestVersion: 'v' + bestVer.join('.'), tag: best.tag_name, notes: best.body || '', assets: assets });
+      })
       .catch(function (e) { return done({ available: false, error: String(e && e.message || e) }); });
   };
   Game.prototype.downloadOTA = function () {

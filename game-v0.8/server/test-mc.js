@@ -7,6 +7,7 @@ const http = require('http');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const mc = require('../src/mc-detect');
+const ota = require('../src/ota');
 
 let pass = 0, fail = 0;
 function ok(cond, msg) { if (cond) { pass++; } else { fail++; console.error('  ✗ ' + msg); } }
@@ -404,6 +405,41 @@ section('未安装的情况');
   const br = mc.launchBedrock({ name: '测试基岩版', launch: { cmd: '/bin/echo', args: ['hi'] } });
   ok(br.ok === true && br.message.indexOf('测试基岩版') >= 0, 'launchBedrock 可执行');
   ok(mc.launchLauncher(null).ok === false && mc.launchBedrock(null).ok === false, '缺少启动器/基岩版时返回失败');
+
+  /* ================= 9. OTA 版本选择与平台资产匹配 ================= */
+  section('OTA 检查更新');
+  ok(JSON.stringify(ota.parseVersion('game-v0.8.1')) === '[0,8,1]', 'parseVersion 解析 game-v0.8.1');
+  ok(JSON.stringify(ota.parseVersion('v0.8')) === '[0,8,0]', 'parseVersion 解析 v0.8');
+  ok(ota.parseGameTag('v26.10') === null && ota.parseGameTag('game-v0.7') !== null, '只接受 game-v* 标签，忽略系统版本');
+  ok(ota.OTA_REPO === 'xiaobai-win95/win95-linux', 'OTA 指向正确仓库');
+  const rels = [
+    { tag_name: 'v26.10', draft: false, assets: [{ name: 'win95-ota-26.10-aarch64.tar.gz', browser_download_url: 'https://example.invalid/sys' }] },
+    { tag_name: 'game-v0.7', draft: false, assets: [{ name: 'MC.-v0.7-Linux-arm64.tar.gz', browser_download_url: 'https://example.invalid/old', size: 1 }] },
+    { tag_name: 'game-v0.8.1', draft: false, body: '修复 OTA', assets: [
+      { name: 'MC.-v0.8.1-Linux-arm64.tar.gz', browser_download_url: 'https://example.invalid/la', size: 10 },
+      { name: 'MC.-v0.8.1-Linux-x64.tar.gz', browser_download_url: 'https://example.invalid/lx', size: 10 },
+      { name: 'MC.-v0.8.1-macOS-arm64.dmg', browser_download_url: 'https://example.invalid/md', size: 10 },
+      { name: 'MC.-v0.8.1-macOS-arm64.dmg.blockmap', browser_download_url: 'https://example.invalid/mb', size: 1 },
+      { name: 'MC.-v0.8.1-macOS-arm64.zip', browser_download_url: 'https://example.invalid/mz', size: 10 },
+      { name: 'MC.-v0.8.1-Windows-x64-.zip', browser_download_url: 'https://example.invalid/wz', size: 10 }
+    ] },
+    { tag_name: 'game-v0.8', draft: false, assets: [{ name: 'MC.-v0.8-Linux-arm64.tar.gz', browser_download_url: 'https://example.invalid/v08', size: 10 }] },
+    { tag_name: 'game-v0.9', draft: true, assets: [] }
+  ];
+  const picked = ota.pickGameRelease(rels);
+  ok(picked && picked.versionText === 'v0.8.1' && picked.release.tag_name === 'game-v0.8.1', '跳过系统版本与草稿，选出最高 game-v*');
+  const from07 = ota.checkFromReleases(rels, '0.7.0', 'linux', 'arm64');
+  ok(from07.available === true && from07.version === 'v0.8.1' && from07.tag === 'game-v0.8.1', 'v0.7 能发现 v0.8.1 更新');
+  ok(from07.assets.length >= 1 && from07.assets[0].name === 'MC.-v0.8.1-Linux-arm64.tar.gz' && from07.matchedAsset === 'MC.-v0.8.1-Linux-arm64.tar.gz', 'Linux ARM64 选中对应安装包');
+  const from081 = ota.checkFromReleases(rels, '0.8.1', 'darwin', 'arm64');
+  ok(from081.available === false && from081.latestVersion === 'v0.8.1', '同为 v0.8.1 时判定已是最新');
+  ok(from081.assets[0].name === 'MC.-v0.8.1-macOS-arm64.dmg' && !/\.blockmap$/.test(from081.assets[0].name), 'macOS 优先 .dmg 并过滤 blockmap');
+  const win = ota.checkFromReleases(rels, '0.8.0', 'win32', 'x64');
+  ok(win.available === true && win.assets[0].name === 'MC.-v0.8.1-Windows-x64-.zip', 'Windows x64 选中便携 zip');
+  const lx = ota.checkFromReleases(rels, '0.8.0', 'linux', 'x64');
+  ok(lx.assets[0].name === 'MC.-v0.8.1-Linux-x64.tar.gz', 'Linux x64 选中对应安装包');
+  const none = ota.checkFromReleases([{ tag_name: 'v26.10', draft: false, assets: [] }], '0.8.1', 'darwin', 'arm64');
+  ok(none.available === false && none.noRelease === true, '没有 game-v* 发布时返回 noRelease');
 
   /* ================= 汇总 ================= */
   rmrf(TMP);

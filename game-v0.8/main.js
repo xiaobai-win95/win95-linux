@@ -1,4 +1,4 @@
-/* MC龙之崛起 v0.8 — Electron 主进程：单独窗口内运行游戏，内置联机中继与 OTA */
+/* MC龙之崛起 v0.8.1 — Electron 主进程：单独窗口内运行游戏，内置联机中继与 OTA */
 'use strict';
 const { app, BrowserWindow, ipcMain, Menu, shell } = require('electron');
 const path = require('path');
@@ -14,7 +14,7 @@ const relay = createRelay(function (s) { console.log('[MC龙之崛起] ' + s); }
 function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 780, minWidth: 900, minHeight: 600,
-    title: 'MC龙之崛起 v0.8',
+    title: 'MC龙之崛起 v0.8.1',
     backgroundColor: '#0c0a08',
     icon: path.join(__dirname, 'assets', 'icons', 'icon.png'),
     webPreferences: {
@@ -133,9 +133,10 @@ ipcMain.handle('mc:open-site', async function () {
 });
 
 
-/* OTA：自动从 GitHub Releases 检查新版本并下载到「下载」目录。
-   仓库目前尚无发布，接口返回 noRelease，不会报错或打断游戏。 */
-const OTA_REPO = 'xiaobai-win95/mc-dragon-rising';
+/* OTA：从 GitHub Releases 检查游戏新版本并下载到「下载」目录。
+   游戏 Release 与系统镜像同仓库（xiaobai-win95/win95-linux），标签形如 game-v0.8.1；
+   必须列出全部 Release 再按 game-v* 过滤，不能使用 /releases/latest（那会被系统版本占用）。 */
+const ota = require('./src/ota');
 function httpsJSON(url, redirects) {
   redirects = redirects || 0;
   return new Promise(function (resolve, reject) {
@@ -157,17 +158,14 @@ function httpsJSON(url, redirects) {
 }
 ipcMain.handle('ota:check', async function () {
   try {
-    const j = await httpsJSON('https://api.github.com/repos/' + OTA_REPO + '/releases/latest');
-    if (j.__noRelease || !j.tag_name) return { available: false, noRelease: true };
-    const current = (require('./package.json').version || '0.0.0').replace(/^v/, '').split('.').map(Number);
-    const latest = String(j.tag_name).replace(/^v/, '').split('.').map(Number);
-    let newer = false;
-    for (let i = 0; i < 3; i++) if ((latest[i] || 0) > (current[i] || 0)) { newer = true; break; }
-    return {
-      available: newer, version: j.tag_name, notes: j.body || '',
-      assets: (j.assets || []).map(function (a) { return { name: a.name, url: a.browser_download_url, size: a.size }; })
-    };
-  } catch (err) { return { available: false, error: err.message }; }
+    const list = await httpsJSON(ota.RELEASES_URL);
+    if (!Array.isArray(list)) {
+      if (list && list.__noRelease) return { available: false, noRelease: true, repo: ota.OTA_REPO };
+      return { available: false, error: 'GitHub 返回的数据格式异常', repo: ota.OTA_REPO };
+    }
+    const current = (require('./package.json').version || '0.0.0');
+    return ota.checkFromReleases(list, current, process.platform, process.arch);
+  } catch (err) { return { available: false, error: err.message, repo: ota.OTA_REPO }; }
 });
 ipcMain.handle('ota:download', async function (e, url, name) {
   try {

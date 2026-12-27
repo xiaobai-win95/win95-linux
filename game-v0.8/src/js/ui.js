@@ -809,14 +809,19 @@
     if (!e) return;
     if (!info) return;
     if (info.available) {
-      e.innerHTML = '发现新版本 <b>' + U.escapeHtml(info.version) + '</b>　<button class="sbtn" id="ota-dl">从 GitHub 下载</button>';
+      const asset = info.matchedAsset || (info.assets && info.assets[0] && info.assets[0].name) || '';
+      e.innerHTML = '发现新版本 <b>' + U.escapeHtml(info.version) + '</b>' +
+        (asset ? '<br><span class="dim">下载包：' + U.escapeHtml(asset) + '</span>' : '') +
+        '　<button class="sbtn" id="ota-dl">从 GitHub 下载</button>';
       const b = this.$('ota-dl');
       if (b) b.addEventListener('click', function () { window.MCGame.downloadOTA(); });
       if (!silent) this.show('dlg-menu');
     } else if (info.noRelease) {
-      e.textContent = 'OTA：GitHub 仓库尚无发布版本，当前已是本地最新。';
+      e.textContent = 'OTA：GitHub 仓库（' + (info.repo || 'xiaobai-win95/win95-linux') + '）尚未找到 game-v* 游戏发布版本，当前已是本地最新。';
+    } else if (info.error) {
+      e.textContent = 'OTA：连接 GitHub 失败（' + info.error + '），稍后自动重试。';
     } else {
-      e.textContent = 'OTA：' + (info.error ? '连接 GitHub 失败，稍后自动重试。' : '当前已是最新版本。');
+      e.textContent = 'OTA：当前已是最新版本（' + (info.latestVersion || info.currentVersion || '') + '，来源 ' + (info.repo || 'xiaobai-win95/win95-linux') + '）。';
     }
   };
   UI.prototype.renderGoals = function () {
