@@ -1,4 +1,4 @@
-/* UI 层（v0.7）：HUD、营造分类、目标🎯、居民需求、奇迹、案件、存档读档、税收、交换会、联机、棉绵、房屋升级 */
+/* UI 层（v0.8）：HUD、营造分类、目标🎯、居民需求、奇迹、案件、无限存档、税收、交换会、联机（共建/互访）、棉绵、房屋升级、外贸建交、洞穴探险 */
 (function (global) {
   'use strict';
   const U = global.MCU;
@@ -10,7 +10,7 @@
   const TAXES = [
     { id: 'light', name: '轻税' }, { id: 'mid', name: '中税' }, { id: 'heavy', name: '重税' }
   ];
-  const GOODS = { grain: '粮食', wood: '木材', stone: '石料', cloth: '布匹', fish: '鱼干' };
+  const GOODS = { grain: '粮食', wood: '木材', stone: '石料', cloth: '布匹', fish: '鱼干', coal: '煤', iron: '铁', gem: '钻石' };
 
   // v0.7：字节数转友好大小（用于「打开 Minecraft」）
   function mcSize(bytes) {
@@ -27,9 +27,11 @@
     this.bindGeneral();
     this.bindNet();
     this.bindV06();
+    this.bindV08();
     this.bindDialogs();
     this.bindMinecraft();
     this.updateCursorHint();
+    this.updateVisitBar();
   }
 
   UI.prototype.bindGeneral = function () {
@@ -41,6 +43,8 @@
     this.$('btn-about').addEventListener('click', () => this.show('dlg-about'));
     this.$('btn-net').addEventListener('click', () => this.show('dlg-net'));
     this.$('btn-save').addEventListener('click', () => this.openSave());
+    if (this.$('btn-diplomacy')) this.$('btn-diplomacy').addEventListener('click', () => this.openDiplomacy());
+    if (this.$('btn-cave')) this.$('btn-cave').addEventListener('click', () => this.openCaves());
     this.$('btn-menu').addEventListener('click', () => this.show('dlg-menu'));
     this.$('btn-pause').addEventListener('click', () => g.togglePause());
     this.$('btn-remove').addEventListener('click', () => g.selectTool('remove'));
@@ -105,8 +109,10 @@
             catch (e) { U.toast('复制失败，请手动选择', 'warn'); }
           });
         });
+        g.netMode = 'coop';
         g.net.connect('127.0.0.1', r.port, self.$('net-name').value || '房主', true);
         g.log('已开启联机房间，端口 ' + r.port + '，可复制地址给好友', 'good');
+        self.renderNetPeers();
       } else {
         const msg = '浏览器预览模式无法开房：请在打包后的应用中开房，或另行启动 node server/server.js';
         self.netError(msg); U.toast(msg, 'warn');
@@ -118,9 +124,47 @@
       const name = (self.$('net-name2').value || self.$('net-name').value || '侠客').trim();
       if (!host) { U.toast('请填写主机 IP', 'warn'); return; }
       self.netError('');
+      const modeEl = self.$('net-mode');
+      g.netMode = modeEl ? modeEl.value : 'coop';
       g.net.connect(host, port, name, false);
       self.hide('dlg-net');
     });
+    const visitBtn = this.$('net-visit');
+    if (visitBtn) visitBtn.addEventListener('click', function () {
+      if (!g.net.connected) { U.toast('请先加入房间', 'warn'); return; }
+      g.requestVisit();
+    });
+    const helpBtn = this.$('net-help');
+    if (helpBtn) helpBtn.addEventListener('click', function () {
+      if (!g.net.connected) { U.toast('请先加入房间', 'warn'); return; }
+      g.requestHelp();
+    });
+    const stopBtn = this.$('net-stop');
+    if (stopBtn) stopBtn.addEventListener('click', function () {
+      g.net.disconnect();
+      if (window.mcDesktop && window.mcDesktop.isElectron && window.mcDesktop.hostStop) {
+        try { window.mcDesktop.hostStop(); } catch (e) {}
+      }
+      U.toast('已断开联机', 'info');
+      self.renderNetPeers();
+    });
+  };
+
+  // v0.8：联机面板的在线玩家与互访按钮
+  UI.prototype.renderNetPeers = function () {
+    const g = this.game, self = this;
+    const box = this.$('net-peers');
+    if (box) {
+      box.innerHTML = '';
+      if (!g.net.connected) box.appendChild(U.el('div', 'note', '尚未联机'));
+      else {
+        const ids = Object.keys(g.net.peers || {});
+        const names = ids.map(function (id) { return g.net.peers[id].name || '侠客'; });
+        box.appendChild(U.el('div', 'note', '在线：' + (g.net.name || '我') + (names.length ? '、' + names.join('、') : '') + '（' + g.net.peersCount() + ' 人）'));
+      }
+    }
+    if (this.$('net-visit')) this.$('net-visit').disabled = !g.net.connected;
+    if (this.$('net-help')) this.$('net-help').disabled = !g.net.connected;
   };
 
   UI.prototype.bindDialogs = function () {
@@ -147,7 +191,7 @@
     });
   };
 
-  /* ---------- 存档 / 读档 ---------- */
+  /* ---------- 存档 / 读档（v0.8：无限存档列表，永不覆盖） ---------- */
   UI.prototype.openSave = function () {
     this.renderSlots();
     this.show('dlg-save');
@@ -157,60 +201,54 @@
     const pad = function (n) { return (n < 10 ? '0' : '') + n; };
     return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
   };
+  UI.prototype.syncAutoSave = function () {
+    const g = this.game;
+    const cb = this.$('autosave-toggle');
+    if (cb) cb.checked = !!g.autoSaveEnabled;
+    const txt = this.$('autosave-state');
+    if (txt) txt.textContent = g.autoSaveEnabled ? '自动存档：开（每 3 秒新建一个存档，不覆盖旧存档）' : '自动存档：关（手动存档模式：点「保存」新建存档）';
+  };
   UI.prototype.renderSlots = function () {
     const g = this.game, self = this;
     const box = this.$('slotlist');
     if (!box) return;
+    this.syncAutoSave();
     box.innerHTML = '';
-    for (let i = 0; i < 3; i++) {
-      const sum = g.slotSummary(g.readSlot(i));
-      const item = U.el('div', 'slot-item' + (sum ? '' : ' empty'));
+    const list = g.listSaves();
+    const cur = this.$('save-current');
+    if (cur) {
+      const meta = g.currentSaveId ? g.saveMeta(g.currentSaveId) : null;
+      cur.textContent = meta ? ('当前存档：' + meta.name) : '当前：未保存的新游戏';
+    }
+    const total = this.$('save-count');
+    if (total) total.textContent = '共 ' + list.length + ' 个存档';
+    if (!list.length) {
+      box.appendChild(U.el('div', 'case-empty', '还没有存档：点上方「保存」新建第一个存档，或开启自动存档（每 3 秒自动新建一个存档）'));
+      return;
+    }
+    list.forEach(function (m) {
+      const isCur = m.id === g.currentSaveId;
+      const item = U.el('div', 'slot-item' + (m.auto ? ' auto' : '') + (isCur ? ' current' : ''));
       const info = U.el('div', 'slot-info');
-      info.appendChild(U.el('b', null, '栏位 ' + (i + 1) + (sum ? '' : ' · 空')));
-      if (sum) {
-        info.appendChild(U.el('small', null, sum.mapName + ' · 第 ' + sum.day + ' 日 · ' + U.fmt(sum.silver) + ' 两'));
-        info.appendChild(U.el('small', null, '建筑 ' + sum.buildings + ' · 道路 ' + sum.roads + ' · 桥 ' + sum.bridges + ' · 舆图 ' + sum.unlocked + '/' + Maps.all.length + (sum.quest ? ' · 任务：' + sum.quest : '')));
-        info.appendChild(U.el('small', 'slot-time', self.fmtStamp(sum.savedAt)));
-      } else {
-        info.appendChild(U.el('small', null, '尚未保存'));
-      }
+      info.appendChild(U.el('b', null, (m.auto ? '⏱ ' : '') + m.name + (isCur ? '（当前）' : '')));
+      info.appendChild(U.el('small', null, (m.mapName || '江南水乡') + ' · 第 ' + (m.day || 1) + ' 日 · ' + U.fmt(m.silver || 0) + ' 两'));
+      info.appendChild(U.el('small', null, '建筑 ' + (m.buildings || 0) + ' · 道路 ' + (m.roads || 0) + ' · 桥 ' + (m.bridges || 0) + ' · 棉绵 ' + (m.mianmians || 0) + ' · 舆图 ' + (m.unlocked || 1) + '/' + Maps.all.length));
+      info.appendChild(U.el('small', 'slot-time', self.fmtStamp(m.savedAt)));
       item.appendChild(info);
       const btns = U.el('div', 'slot-btns');
-      const bSave = U.el('button', 'sbtn', sum ? '覆盖' : '保存');
-      bSave.addEventListener('click', function () { g.saveSlot(i); });
-      btns.appendChild(bSave);
       const bLoad = U.el('button', 'sbtn load', '读取');
-      if (!sum) bLoad.disabled = true;
-      bLoad.addEventListener('click', function () { if (g.loadSlot(i)) self.renderSlots(); });
+      bLoad.addEventListener('click', function () { if (g.loadSave(m.id)) self.renderSlots(); });
       btns.appendChild(bLoad);
+      const bCopy = U.el('button', 'sbtn', '复制');
+      bCopy.title = '复制为一份新的独立存档（原存档保持不变）';
+      bCopy.addEventListener('click', function () { g.duplicateSave(m.id); self.renderSlots(); });
+      btns.appendChild(bCopy);
       const bDel = U.el('button', 'sbtn del', '删除');
-      if (!sum) bDel.disabled = true;
-      bDel.addEventListener('click', function () { g.deleteSlot(i); });
+      bDel.addEventListener('click', function () { g.deleteSave(m.id); self.renderSlots(); });
       btns.appendChild(bDel);
       item.appendChild(btns);
       box.appendChild(item);
-    }
-    const ar = this.$('autosave-row');
-    if (ar) {
-      const sum = g.autoSaveSummary();
-      ar.innerHTML = '';
-      ar.className = 'slot-item auto' + (sum ? '' : ' empty');
-      const info = U.el('div', 'slot-info');
-      info.appendChild(U.el('b', null, '自动存档（每 6 秒）'));
-      if (sum) {
-        info.appendChild(U.el('small', null, sum.mapName + ' · 第 ' + sum.day + ' 日 · ' + U.fmt(sum.silver) + ' 两 · 建筑 ' + sum.buildings + (sum.quest ? ' · 任务：' + sum.quest : '')));
-        info.appendChild(U.el('small', 'slot-time', self.fmtStamp(sum.savedAt)));
-      } else {
-        info.appendChild(U.el('small', null, '尚无自动存档'));
-      }
-      ar.appendChild(info);
-      const btns = U.el('div', 'slot-btns');
-      const b = U.el('button', 'sbtn load', '读取');
-      if (!sum) b.disabled = true;
-      b.addEventListener('click', function () { if (g.loadAutoSave()) self.renderSlots(); });
-      btns.appendChild(b);
-      ar.appendChild(btns);
-    }
+    });
   };
 
   /* ---------- 城中任务 ---------- */
@@ -264,6 +302,10 @@
 
   UI.prototype.show = function (id) {
     if (id === 'dlg-menu' && this.syncMianmianLimit) this.syncMianmianLimit();
+    if (id === 'dlg-save' && this.renderSlots) this.renderSlots();
+    if (id === 'dlg-diplomacy' && this.renderDiplomacy) this.renderDiplomacy();
+    if (id === 'dlg-cave' && this.renderCaves) this.renderCaves();
+    if (id === 'dlg-net' && this.renderNetPeers) this.renderNetPeers();
     this.$(id).style.display = 'flex';
   };
   UI.prototype.hide = function (id) { this.$(id).style.display = 'none'; };
@@ -409,7 +451,7 @@
       el.textContent = '拆除工具：点击建筑 / 道路 / 桥梁拆除（返还一半造价）· 右键取消';
     } else if (g.selected === 'mianmian') {
       const limTxt = g.mianmianLimitText ? g.mianmianLimitText() : ('每图至多 ' + (g.MIANMIAN_MAX || 10) + ' 只');
-      el.textContent = '正在放置「棉绵」：点击陆地放置（' + (g.MIANMIAN_COST || 100) + ' 两/只，' + limTxt + '）· 点击已有棉绵可拍它 · 右键取消';
+      el.textContent = '正在放置「棉绵」：点击陆地或道路放置（' + (g.MIANMIAN_COST || 100) + ' 两/只，' + limTxt + '）· 点击已有棉绵可拍它 · 右键取消';
     } else {
       const def = B.get(g.selected);
       if (def.tile) {
@@ -551,6 +593,175 @@
     bind('end-share', function () { g.goals.share(); });
   };
 
+  /* ---------- v0.8：存档开关、外贸建交、洞穴探险、互访协助 ---------- */
+  UI.prototype.bindV08 = function () {
+    const self = this, g = this.game;
+    const bind = function (id, fn) { const e = self.$(id); if (e) e.addEventListener('click', fn); };
+    bind('save-new', function () {
+      const inp = self.$('save-name');
+      const meta = g.saveNew(inp ? inp.value : '');
+      if (meta && inp) inp.value = '';
+      self.renderSlots();
+    });
+    const sn = self.$('save-name');
+    if (sn) sn.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); const b = self.$('save-new'); if (b) b.click(); }
+    });
+    const cb = self.$('autosave-toggle');
+    if (cb) cb.addEventListener('change', function () { g.setAutoSave(cb.checked); self.syncAutoSave(); });
+    // 菜单里的外贸/探险入口
+    bind('menu-diplomacy', function () { self.hide('dlg-menu'); self.openDiplomacy(); });
+    bind('menu-cave', function () { self.hide('dlg-menu'); self.openCaves(); });
+    // 参观浮条
+    bind('visit-help', function () { g.requestHelp(); });
+    bind('visit-leave', function () { g.leaveVisit(); });
+    bind('visit-revoke', function () { g.revokeHelp(); });
+    // 协助请求弹窗
+    bind('help-accept', function () { g.answerHelpRequest(self._helpPeer, true); self.openHelpRequest(); });
+    bind('help-deny', function () { g.answerHelpRequest(self._helpPeer, false); self.openHelpRequest(); });
+  };
+  UI.prototype.updateVisitBar = function () {
+    const g = this.game;
+    const bar = this.$('visitbar');
+    if (!bar) return;
+    const v = g.visit;
+    if (!v || !v.active) { bar.style.display = 'none'; return; }
+    bar.style.display = '';
+    const txt = this.$('visit-text');
+    if (txt) txt.textContent = '正在参观「' + v.hostName + '」的城市 · ' + (v.canHelp ? '已获准协助建造' : '只读参观');
+    if (this.$('visit-help')) {
+      this.$('visit-help').disabled = !!v.canHelp;
+      this.$('visit-help').textContent = v.canHelp ? '已获准协助建造' : '申请协助建造';
+    }
+    if (this.$('visit-revoke')) this.$('visit-revoke').style.display = v.canHelp ? '' : 'none';
+  };
+  UI.prototype.openHelpRequest = function () {
+    const g = this.game, box = this.$('help-req-list');
+    if (!box) return;
+    box.innerHTML = '';
+    if (!g.helpRequests.length) { this.hide('dlg-help-req'); return; }
+    const self = this;
+    g.helpRequests.forEach(function (r) {
+      const row = U.el('div', 'slot-item');
+      const info = U.el('div', 'slot-info');
+      info.appendChild(U.el('b', null, r.name + ' 请求协助建造你的城市'));
+      info.appendChild(U.el('small', null, '同意后，对方可在参观你的城市时帮你铺路、建楼、放置棉绵；可随时收回权限。'));
+      row.appendChild(info);
+      const btns = U.el('div', 'slot-btns');
+      const ok = U.el('button', 'sbtn load', '同意');
+      ok.addEventListener('click', function () { self._helpPeer = r.peerId; g.answerHelpRequest(r.peerId, true); self.openHelpRequest(); });
+      const no = U.el('button', 'sbtn del', '拒绝');
+      no.addEventListener('click', function () { self._helpPeer = r.peerId; g.answerHelpRequest(r.peerId, false); self.openHelpRequest(); });
+      btns.appendChild(ok); btns.appendChild(no);
+      row.appendChild(btns);
+      box.appendChild(row);
+    });
+    this.show('dlg-help-req');
+  };
+
+  UI.prototype.openDiplomacy = function () {
+    this.renderDiplomacy();
+    this.show('dlg-diplomacy');
+  };
+  UI.prototype.renderDiplomacy = function () {
+    const g = this.game, self = this;
+    const goods = this.$('diplo-goods');
+    if (goods) {
+      goods.innerHTML = '';
+      Object.keys(GOODS).forEach(function (k) { goods.appendChild(U.el('span', 'good-chip', GOODS[k] + ' ' + (g.inventory[k] || 0))); });
+    }
+    const list = this.$('citylist');
+    if (list) {
+      list.innerHTML = '';
+      const FOREIGN = g.foreignCities ? g.foreignCities() : [];
+      FOREIGN.forEach(function (c) {
+        const st = g.cityState(c.id);
+        const row = U.el('div', 'city-item' + (st.established ? ' done' : ''));
+        const head = U.el('div', 'city-head');
+        head.appendChild(U.el('b', null, c.name + (st.established ? ' · 已建交' : '')));
+        head.appendChild(U.el('span', 'city-rel', '关系 ' + st.relation + '/100'));
+        row.appendChild(head);
+        row.appendChild(U.el('small', null, c.desc + ' · 特产：' + (GOODS[c.specialty] || c.specialty) + ' · 喜好：' + c.likes.map(function (k) { return GOODS[k] || k; }).join('、')));
+        const bar = U.el('div', 'nb'); bar.appendChild(U.el('i', null, '')); bar.firstChild.style.width = st.relation + '%'; row.appendChild(bar);
+        if (!st.established) {
+          const form = U.el('div', 'gift-form');
+          const sel = document.createElement('select');
+          sel.className = 'gift-good';
+          Object.keys(GOODS).forEach(function (k) {
+            const o = document.createElement('option'); o.value = k;
+            o.textContent = GOODS[k] + '（库存 ' + (g.inventory[k] || 0) + '）' + (c.likes.indexOf(k) >= 0 ? ' ★喜爱' : '');
+            sel.appendChild(o);
+          });
+          const inp = document.createElement('input');
+          inp.type = 'number'; inp.min = '1'; inp.max = '99'; inp.value = '2'; inp.className = 'gift-n';
+          const btn = U.el('button', 'sbtn load', '送礼');
+          btn.addEventListener('click', function () {
+            const n = Math.max(1, Math.min(99, parseInt(inp.value, 10) || 1));
+            const res = g.giftCity(c.id, sel.value, n);
+            if (!res.ok) U.toast(res.reason || '送礼失败', 'warn');
+            self.renderDiplomacy();
+          });
+          const sbtn = U.el('button', 'sbtn', '送银 50 两');
+          sbtn.addEventListener('click', function () {
+            const res = g.giftSilver(c.id, 50);
+            if (!res.ok) U.toast(res.reason || '送礼失败', 'warn');
+            self.renderDiplomacy();
+          });
+          form.appendChild(sel); form.appendChild(inp); form.appendChild(btn); form.appendChild(sbtn);
+          row.appendChild(form);
+        }
+        list.appendChild(row);
+      });
+    }
+    const cv = this.$('caravanlist');
+    if (cv) {
+      cv.innerHTML = '';
+      if (!g.hasBuilding('tradeStation')) cv.appendChild(U.el('div', 'case-empty', '尚未建造「贸易站」：建交后的商队需要贸易站才会来访'));
+      else if (!g.establishedCities().length) cv.appendChild(U.el('div', 'case-empty', '尚未与任何城市建交：先送礼提升关系，关系 ≥ 60 即有机会建交'));
+      else if (!g.caravans.length) cv.appendChild(U.el('div', 'case-empty', '商队还在路上，稍候片刻…'));
+      g.caravans.forEach(function (c) {
+        const row = U.el('div', 'trade-item');
+        row.appendChild(U.el('b', null, '「' + c.cityName + '」商队：' + (GOODS[c.good] || c.good) + ' ×' + c.count));
+        row.appendChild(U.el('small', null, '开价 ' + c.wantSilver + ' 两 · 停留 ' + Math.max(0, Math.ceil(c.ttl)) + ' 秒'));
+        const b = U.el('button', 'sbtn load', '成交');
+        b.addEventListener('click', function () { g.acceptCaravan(c.id); });
+        row.appendChild(b);
+        cv.appendChild(row);
+      });
+    }
+  };
+
+  UI.prototype.openCaves = function () {
+    this.renderCaves();
+    this.show('dlg-cave');
+  };
+  UI.prototype.renderCaves = function () {
+    const g = this.game, self = this;
+    const box = this.$('cavelist');
+    if (!box) return;
+    box.innerHTML = '';
+    const mapId = g.currentMapId;
+    const caves = g.cavesForMap(mapId);
+    const hasCamp = g.hasBuilding('cavepost');
+    const tip = this.$('cave-tip');
+    if (tip) tip.textContent = hasCamp ? '已建探险营地：可派小队进入洞穴（每次 20 两，冷却 25 秒）' : '尚未建造「探险营地」：建造并连通道路后才能派出探险小队';
+    caves.forEach(function (c, idx) {
+      const cd = g.caveCooldown(mapId, idx);
+      const row = U.el('div', 'slot-item');
+      const info = U.el('div', 'slot-info');
+      info.appendChild(U.el('b', null, '洞穴 ' + (idx + 1) + '（坐标 ' + c.x + ', ' + c.z + '）'));
+      info.appendChild(U.el('small', null, cd > 0 ? ('小队尚未归来（还需 ' + Math.ceil(cd) + ' 秒）') : '可以派队探索：可能一无所获、找到物资，或运气好找到钻石'));
+      row.appendChild(info);
+      const btns = U.el('div', 'slot-btns');
+      const b = U.el('button', 'sbtn load', '派遣小队（20两）');
+      b.disabled = !hasCamp || cd > 0 || g.silver < 20;
+      b.addEventListener('click', function () { g.dispatchCaveTeam(mapId, idx); self.renderCaves(); });
+      btns.appendChild(b);
+      row.appendChild(btns);
+      box.appendChild(row);
+    });
+  };
+
   UI.prototype.openTax = function () {
     const self = this, g = this.game;
     const box = this.$('taxlist');
@@ -650,13 +861,19 @@
     box.innerHTML = '';
     ['huanghelou', 'zijincheng', 'yiheyuan'].forEach(function (id) {
       const def = B.get(id);
-      const rec = g.mapData(g.currentMapId).buildings.find(function (b) { return b.type === id; });
-      const row = U.el('div', 'wonder-item' + (rec ? (rec.done ? ' done' : ' building') : ''));
+      // v0.8：跨舆图查找奇迹，建在任何一张舆图都算“已建造”
+      const hit = g.findWonder ? g.findWonder(id) : null;
+      const rec = hit && hit.rec;
+      const done = rec && (g.wonderIsDone ? g.wonderIsDone(rec) : !!rec.done);
+      const mapName = hit ? ((Maps.get(hit.mapId) || {}).name || hit.mapId) : '';
+      const other = !!(hit && hit.mapId !== g.currentMapId);
+      const row = U.el('div', 'wonder-item' + (rec ? (done ? ' done' : ' building') : ''));
       const name = U.el('b', null, def.name);
       const info = U.el('small', null, !rec ? '未建造 · ' + def.cost + ' 两 / ' + def.buildTime + ' 秒'
-        : (!rec.done ? '营造中 ' + Math.ceil(rec.buildLeft) + ' 秒' : (rec.level || 1) + ' 级 · +' + (def.silver * (1 + 0.5 * ((rec.level || 1) - 1))).toFixed(1) + '/秒'));
+        : (!done ? '营造中 ' + Math.ceil(rec.buildLeft || 0) + ' 秒' + (other ? ' · 位于「' + mapName + '」' : '')
+          : (rec.level || 1) + ' 级 · +' + (def.silver * (1 + 0.5 * ((rec.level || 1) - 1))).toFixed(1) + '/秒' + (other ? ' · 位于「' + mapName + '」' : '')));
       row.appendChild(name); row.appendChild(info);
-      if (rec && rec.done) {
+      if (done) {
         const b1 = U.el('button', 'sbtn load', '游览');
         b1.addEventListener('click', function () { g.browseWonder(id); });
         const b2 = U.el('button', 'sbtn', '升级');

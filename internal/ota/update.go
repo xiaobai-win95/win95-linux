@@ -358,6 +358,99 @@ func BeginTrial(st State, slot, version string) State {
 	return st
 }
 
+// userPreserveFiles lists account, login and local-configuration files that
+// must survive an OTA update. The package rootfs is assembled from a pristine
+// Alpine minirootfs, so unpacking it would otherwise overwrite /etc/passwd,
+// /etc/shadow and /etc/group with the stock versions: every ordinary user
+// vanishes and root ends up locked with an empty password.
+var userPreserveFiles = []string{
+	"etc/passwd",
+	"etc/shadow",
+	"etc/group",
+	"etc/gshadow",
+	"etc/win95-login.conf",
+	"etc/win95-ota.conf",
+	"etc/hostname",
+	"etc/hosts",
+}
+
+// userPreserveDirs are whole directories (home directories and root's files)
+// moved aside before unpacking the new rootfs and moved back afterwards.
+var userPreserveDirs = []string{"home", "root"}
+
+// preserveUserState moves the live slot's user accounts, login config and home
+// directories into preserveDir so the incoming rootfs cannot overwrite them.
+func preserveUserState(slotDir, preserveDir string) error {
+	if err := WipeDir(preserveDir); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(preserveDir, 0o700); err != nil {
+		return err
+	}
+	for _, rel := range userPreserveFiles {
+		src := filepath.Join(slotDir, rel)
+		if _, err := os.Lstat(src); err != nil {
+			continue
+		}
+		dst := filepath.Join(preserveDir, rel)
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return err
+		}
+		if err := os.Rename(src, dst); err != nil {
+			return err
+		}
+	}
+	for _, rel := range userPreserveDirs {
+		src := filepath.Join(slotDir, rel)
+		st, err := os.Lstat(src)
+		if err != nil || !st.IsDir() {
+			continue
+		}
+		if err := os.Rename(src, filepath.Join(preserveDir, rel)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// restoreUserState puts the preserved accounts, login config and home
+// directories back into slotDir, replacing whatever the package unpacked.
+func restoreUserState(slotDir, preserveDir string) error {
+	for _, rel := range userPreserveFiles {
+		src := filepath.Join(preserveDir, rel)
+		if _, err := os.Lstat(src); err != nil {
+			continue
+		}
+		dst := filepath.Join(slotDir, rel)
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return err
+		}
+		if err := os.RemoveAll(dst); err != nil {
+			return err
+		}
+		if err := os.Rename(src, dst); err != nil {
+			return err
+		}
+	}
+	for _, rel := range userPreserveDirs {
+		src := filepath.Join(preserveDir, rel)
+		if _, err := os.Lstat(src); err != nil {
+			continue
+		}
+		dst := filepath.Join(slotDir, rel)
+		if err := os.RemoveAll(dst); err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return err
+		}
+		if err := os.Rename(src, dst); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // ApplyUpdate installs an OTA package into the inactive slot. The running slot
 // is never modified, so a failed update cannot break the current system.
 func ApplyUpdate(superDir, pkgPath, superUUID, currentVersion string, progress ProgressFunc) (UpdateResult, error) {
@@ -400,6 +493,13 @@ func ApplyUpdate(superDir, pkgPath, superUUID, currentVersion string, progress P
 	}
 	syscall.Sync()
 
+	// 保留用户账户（/etc/passwd、/etc/shadow、/etc/group、/etc/gshadow）、
+	// 登录配置与家目录，避免被更新包里的初始 rootfs 覆盖。
+	preserveDir := filepath.Join(superDir, CacheDir, "preserve")
+	if err := preserveUserState(targetDir, preserveDir); err != nil {
+		return res, fmt.Errorf("备份用户账户与家目录失败: %w", err)
+	}
+
 	progress.report(40, "正在写入新系统文件...")
 	if err := tarutil.ExtractTarGz(rootfs, targetDir, func(pct int, msg string) {
 		if msg != "" {
@@ -410,6 +510,10 @@ func ApplyUpdate(superDir, pkgPath, superUUID, currentVersion string, progress P
 	}); err != nil {
 		return res, err
 	}
+	if err := restoreUserState(targetDir, preserveDir); err != nil {
+		return res, fmt.Errorf("恢复用户账户与家目录失败: %w", err)
+	}
+	_ = os.RemoveAll(preserveDir)
 	progress.report(88, "正在写入启动配置...")
 	if err := WriteFstab(targetDir, superUUID); err != nil {
 		return res, err
@@ -436,6 +540,7 @@ func ApplyUpdate(superDir, pkgPath, superUUID, currentVersion string, progress P
 	}
 	syscall.Sync()
 	_ = os.RemoveAll(scratch)
+	_ = os.RemoveAll(filepath.Join(superDir, CacheDir, "preserve"))
 	progress.report(100, "更新包已写入插槽 "+strings.ToUpper(target))
 	return res, nil
 }

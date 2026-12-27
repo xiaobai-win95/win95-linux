@@ -147,6 +147,7 @@
     this.obstacles = []; this.keepOuts = []; this.spinners = []; this.waterMeshes = [];
     this.waterTex = null;
     this.mianmians = []; this.mianmian = null; this.mianState = null; this.puffs = [];
+    this.caves = []; this.fisher = null;
     this.ghost.type = null; this.ghostGroup.visible = false;
 
     this.scene.background = new T.Color(map.sky);
@@ -160,6 +161,8 @@
     this._buildDecorations(map, terrain);
     this._buildLandmarks(map);
     this._buildPortals(map);
+    this._buildCaves(map, terrain);
+    this._buildFisher(map, terrain);
 
     // 恢复已有建造
     (state.roads || []).forEach(r => this.addRoadMesh(r[0], r[1], true));
@@ -240,6 +243,10 @@
       const rot90 = Math.abs(Math.sin(l.rot || 0)) > 0.5;
       const w = (rot90 ? fp[1] : fp[0]) * s, d = (rot90 ? fp[0] : fp[1]) * s;
       this.keepOuts.push({ x: l.x, z: l.z, hw: w / 2 + 0.3, hd: d / 2 + 0.3 });
+    });
+    // v0.8：洞穴入口周围不可建造/种树
+    (Maps.caves ? Maps.caves(map.id) : []).forEach(c => {
+      this.keepOuts.push({ x: c.x, z: c.z, hw: 1.9, hd: 1.9 });
     });
   };
 
@@ -386,6 +393,67 @@
       this.portals.push(pg);
       this.portalHits.push(pg.userPortal.hit);
     });
+  };
+
+  // v0.8：地图上的洞穴入口（岩山 + 黑洞口 + 木框 + 「洞穴」木牌）
+  World.prototype._buildCaves = function (map, terrain) {
+    const B = global.MCBuildings, C = B.colors;
+    this.caves = [];
+    const self = this;
+    (Maps.caves ? Maps.caves(map.id) : []).forEach(function (c, idx) {
+      const g = new T.Group();
+      const y = terrain.heightAt(c.x, c.z);
+      g.position.set(c.x, y, c.z);
+      const rock = new T.Mesh(new T.DodecahedronGeometry(2.3, 0), B.CM(0x6f6a60));
+      rock.position.set(0, 1.25, -0.55); rock.scale.set(1.15, 1.0, 0.95);
+      rock.castShadow = true; rock.receiveShadow = true; g.add(rock);
+      const rock2 = new T.Mesh(new T.DodecahedronGeometry(1.35, 0), B.CM(0x5d594f));
+      rock2.position.set(1.45, 0.7, 0.35); rock2.castShadow = true; g.add(rock2);
+      const hole = new T.Mesh(new T.CircleGeometry(0.74, 14), new T.MeshBasicMaterial({ color: 0x0a0806 }));
+      hole.position.set(0, 0.8, 1.3); g.add(hole);
+      g.add(B.box(0.16, 1.7, 0.16, C.woodDk, -0.85, 0.85, 1.36));
+      g.add(B.box(0.16, 1.7, 0.16, C.woodDk, 0.85, 0.85, 1.36));
+      g.add(B.box(2.0, 0.16, 0.18, C.woodDk, 0, 1.76, 1.36));
+      B.plaque(g, '洞穴', 0.9, 0.32, 0, 2.0, 1.38, { wood: true });
+      g.userData.caveIndex = idx;
+      self.mapGroup.add(g);
+      self.caves.push({ x: c.x, z: c.z, idx: idx, group: g });
+    });
+  };
+
+  // v0.8：河边的钓鱼老头（戴斗笠、持鱼竿、拎鱼篓）
+  World.prototype._buildFisher = function (map, terrain) {
+    const B = global.MCBuildings, C = B.colors;
+    this.fisher = null;
+    if (!map.river) return;
+    const sv = map.startView || { x: 22, z: 12 };
+    let best = null, bd = 1e9;
+    for (let z = -56; z <= 56; z += 2) {
+      const rc = terrain.riverCenter(z), hw = terrain.riverHalfWidth(z);
+      [-1, 1].forEach(function (side) {
+        const x = Math.round(rc + side * (hw + 1.9));
+        const h = terrain.heightAt(x, z);
+        if (h < 0.55 || h > 2.2) return;
+        if (Math.abs(x) > 72 || Math.abs(z) > 72) return;
+        const d = Math.hypot(x - sv.x, z - sv.z);
+        if (d < bd) { bd = d; best = { x: x, z: z, side: side }; }
+      });
+    }
+    if (!best) return;
+    const g = new T.Group();
+    g.position.set(best.x, terrain.heightAt(best.x, best.z), best.z);
+    g.rotation.y = best.side > 0 ? -Math.PI / 2 : Math.PI / 2;
+    g.add(B.cyl(0.22, 0.3, 0.95, 8, C.stone, 0, 0.62, 0));
+    const head = new T.Mesh(new T.SphereGeometry(0.2, 8, 7), B.CM(0xd9b48a));
+    head.position.set(0, 1.28, 0); head.castShadow = true; g.add(head);
+    const hat = new T.Mesh(new T.ConeGeometry(0.42, 0.22, 12), B.CM(0xc9a75c));
+    hat.position.set(0, 1.52, 0); g.add(hat);
+    g.add(B.box(0.04, 0.04, 2.2, C.woodDk, 0.18, 1.1, 1.0, { rotX: -0.45 }));
+    g.add(B.cyl(0.2, 0.16, 0.34, 8, C.wood, -0.45, 0.18, 0.25));
+    B.plaque(g, '钓鱼', 0.62, 0.26, 0, 1.9, 0.12, { wood: true });
+    g.userData.fisher = true;
+    this.mapGroup.add(g);
+    this.fisher = { x: best.x, z: best.z, group: g };
   };
 
   /* ---------- 道路 / 桥梁 ---------- */
@@ -624,7 +692,8 @@
         cx: x, cz: z, mode: 'idle',
         idle: 5 + Math.random() * 6,
         path: [], segFrom: null, segTo: null, segT: 0,
-        lastX: null, lastZ: null, speed: 1.7, hitCd: 0
+        lastX: null, lastZ: null, speed: 1.7, hitCd: 0,
+        swimT: 0, swimUntil: 0
       }
     };
     g.userData.mianmianEntry = entry;
@@ -745,6 +814,43 @@
     }
     return null;
   };
+  // v0.8：附近可跳进去戏水的水格 / 可游回岸边的陆格
+  World.prototype._waterNeighbor = function (cx, cz) {
+    if (!this.terrain) return null;
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const pool = [];
+    for (let i = 0; i < 4; i++) {
+      const nx = cx + dirs[i][0], nz = cz + dirs[i][1];
+      if (Math.abs(nx) > 76 || Math.abs(nz) > 76) continue;
+      const h = this.terrain.heightAt(nx, nz);
+      if (h < this.terrain.waterLevel - 0.05) pool.push([nx, nz]);
+    }
+    return pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
+  };
+  World.prototype._landNeighbor = function (cx, cz) {
+    if (!this.terrain) return null;
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const pool = [];
+    for (let i = 0; i < 4; i++) {
+      const nx = cx + dirs[i][0], nz = cz + dirs[i][1];
+      const h = this.terrain.heightAt(nx, nz);
+      if (h >= 0.5 && h <= 3.0) pool.push([nx, nz]);
+    }
+    return pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
+  };
+  // 移除一只棉绵（被钓鱼老头钓起时调用）
+  World.prototype.removeMianmian = function (entry) {
+    const i = this.mianmians.indexOf(entry);
+    if (i < 0) return false;
+    if (entry.group && entry.group.parent) entry.group.parent.remove(entry.group);
+    this.mianmians.splice(i, 1);
+    if (this.mianmian === entry.group) {
+      this.mianmian = this.mianmians.length ? this.mianmians[0].group : null;
+      this.mianState = this.mianmians.length ? this.mianmians[0].state : null;
+    }
+    return true;
+  };
+
   World.prototype._updateMianmians = function (dt) {
     const M = global.MCMianmian;
     for (let i = 0; i < this.mianmians.length; i++) {
@@ -756,38 +862,80 @@
           st.idle -= dt;
           if (u) u.air = 0;
           g.position.set(st.cx, this.cellWalkY(st.cx, st.cz), st.cz);
+          if (entry.rec) { entry.rec.x = st.cx; entry.rec.z = st.cz; }
           if (st.idle <= 0) {
-            const set = this._walkSet();
-            const nbrs = this._walkNeighbors(set, st.cx, st.cz);
-            if (nbrs.length) {
-              const path = [];
-              let cx = st.cx, cz = st.cz, lx = st.lastX, lz = st.lastZ;
-              const steps = 1 + Math.floor(Math.random() * 3);
-              for (let k = 0; k < steps; k++) {
-                const ns = this._walkNeighbors(set, cx, cz).filter(function (n) { return !(n[0] === lx && n[1] === lz); });
-                const pool = ns.length ? ns : this._walkNeighbors(set, cx, cz);
-                if (!pool.length) break;
-                const pick = pool[Math.floor(Math.random() * pool.length)];
-                path.push(pick);
-                lx = cx; lz = cz; cx = pick[0]; cz = pick[1];
-              }
-              if (path.length) {
-                st.lastX = st.cx; st.lastZ = st.cz;
-                st.mode = 'hop';
-                st.path = path;
-                st.segFrom = [st.cx, st.cz];
-                st.segTo = st.path.shift();
-                st.segT = 0;
-                if (u) u.mode = 'hop';
-              } else st.idle = 8 + Math.random() * 10;
+            // v0.8：偶尔跳进旁边的河里戏水（之后有概率被钓鱼老头钓起）
+            const water = Math.random() < 0.16 ? this._waterNeighbor(st.cx, st.cz) : null;
+            if (water) {
+              st.lastX = st.cx; st.lastZ = st.cz;
+              st.mode = 'swim';
+              st.path = [];
+              st.segFrom = [st.cx, st.cz];
+              st.segTo = water;
+              st.segT = 0;
+              st.swimT = 0;
+              st.swimUntil = 5 + Math.random() * 4;
+              if (u) { u.mode = 'swim'; u.air = 0; }
             } else {
-              // 附近没有可走的路格：继续趴着，过一会儿再张望
-              st.idle = 8 + Math.random() * 10;
+              const set = this._walkSet();
+              const nbrs = this._walkNeighbors(set, st.cx, st.cz);
+              if (nbrs.length) {
+                const path = [];
+                let cx = st.cx, cz = st.cz, lx = st.lastX, lz = st.lastZ;
+                const steps = 1 + Math.floor(Math.random() * 3);
+                for (let k = 0; k < steps; k++) {
+                  const ns = this._walkNeighbors(set, cx, cz).filter(function (n) { return !(n[0] === lx && n[1] === lz); });
+                  const pool = ns.length ? ns : this._walkNeighbors(set, cx, cz);
+                  if (!pool.length) break;
+                  const pick = pool[Math.floor(Math.random() * pool.length)];
+                  path.push(pick);
+                  lx = cx; lz = cz; cx = pick[0]; cz = pick[1];
+                }
+                if (path.length) {
+                  st.lastX = st.cx; st.lastZ = st.cz;
+                  st.mode = 'hop';
+                  st.path = path;
+                  st.segFrom = [st.cx, st.cz];
+                  st.segTo = st.path.shift();
+                  st.segT = 0;
+                  if (u) u.mode = 'hop';
+                } else st.idle = 8 + Math.random() * 10;
+              } else {
+                // 附近没有可走的路格：继续趴着，过一会儿再张望
+                st.idle = 8 + Math.random() * 10;
+              }
+            }
+          }
+        } else if (st.mode === 'swim' && st.segT >= 1 && (!st.path || !st.path.length)) {
+          // 在水里漂浮：等 swimT 计时结束，有概率被钓鱼老头钓起，否则游回岸边
+          st.swimT = (st.swimT || 0) + dt;
+          const bob = Math.sin((u ? u.phase : 0) * 2) * 0.05;
+          g.position.set(st.cx, this.terrain.waterLevel + 0.08 + bob, st.cz);
+          if (u) { u.air = 0; u.mode = 'swim'; }
+          if (st.swimT >= (st.swimUntil || 6)) {
+            if (this.onMianmianCaught && Math.random() < 0.45) {
+              this.onMianmianCaught(entry);
+              this.removeMianmian(entry);
+              return;
+            }
+            const land = this._landNeighbor(st.cx, st.cz);
+            if (land) {
+              st.mode = 'hop';
+              st.segFrom = [st.cx, st.cz];
+              st.segTo = land;
+              st.path = [];
+              st.segT = 0;
+              if (u) u.mode = 'hop';
+            } else {
+              st.mode = 'idle';
+              st.idle = 6 + Math.random() * 6;
+              if (u) { u.mode = 'idle'; u.air = 0; }
             }
           }
         } else {
           const fleeing = st.mode === 'flee';
-          st.segT += dt * (fleeing ? 3.2 : st.speed);
+          const swimming = st.mode === 'swim';
+          st.segT += dt * (swimming ? 1.6 : (fleeing ? 3.2 : st.speed));
           const t = Math.min(1, st.segT);
           const a = st.segFrom, b = st.segTo;
           if (!a || !b) {
@@ -797,15 +945,27 @@
             const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
             const y0 = this.cellWalkY(a[0], a[1]), y1 = this.cellWalkY(b[0], b[1]);
             const bounce = Math.abs(Math.sin(t * Math.PI));
-            g.position.set(x, y0 + (y1 - y0) * t + bounce * (fleeing ? 0.42 : 0.32), z);
+            if (swimming) {
+              // 跳入/游动时露出水面
+              const wy = this.terrain.waterLevel + 0.08;
+              const sy0 = Math.max(y0, wy), sy1 = Math.max(y1, wy);
+              g.position.set(x, sy0 + (sy1 - sy0) * t + bounce * 0.3, z);
+              if (u) u.air = bounce * 0.5;
+            } else {
+              g.position.set(x, y0 + (y1 - y0) * t + bounce * (fleeing ? 0.42 : 0.32), z);
+              if (u) u.air = bounce;
+            }
             if (a[0] !== b[0] || a[1] !== b[1]) g.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1]);
-            if (u) u.air = bounce;
             if (t >= 1) {
               st.cx = b[0]; st.cz = b[1];
+              if (entry.rec) { entry.rec.x = st.cx; entry.rec.z = st.cz; }
               if (st.path.length) {
                 st.segFrom = [st.cx, st.cz];
                 st.segTo = st.path.shift();
                 st.segT = 0;
+              } else if (swimming) {
+                // 留在水里漂浮，交由上面的 swim 分支处理
+                st.segT = 1;
               } else {
                 st.mode = 'idle';
                 st.idle = fleeing ? (4 + Math.random() * 5) : (9 + Math.random() * 11);
@@ -863,7 +1023,8 @@
     const defWonder = def && def.wonder;
     // 自建传送门由 syncPlayerPortals 生成牌坊+光环，这里避免重复建模
     const g = rec.type === 'portal' ? new T.Group()
-      : (defWonder && !rec.done) ? this._constructionMesh(rec) : B.build(rec.type, { level: rec.level || 1 });
+      : (defWonder && (rec.done === false || (rec.done === undefined && rec.buildLeft > 0)))
+        ? this._constructionMesh(rec) : B.build(rec.type, { level: rec.level || 1 });
     const y = this.terrain.heightAt(rec.cx, rec.cz);
     g.position.set(rec.cx, y, rec.cz);
     g.rotation.y = rec.rot || 0;

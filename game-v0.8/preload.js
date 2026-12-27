@@ -14,7 +14,7 @@ contextBridge.exposeInMainWorld('mcDesktop', {
   onMenuOTA: (cb) => ipcRenderer.on('menu:ota', () => cb()),
   otaCheck: () => ipcRenderer.invoke('ota:check'),
   otaDownload: (url, name) => ipcRenderer.invoke('ota:download', url, name),
-  // v0.7：检测并打开本机 Minecraft（Java 版 / 基岩版，按版本选择启动）
+  // v0.8：检测并打开本机 Minecraft（Java 版 / 基岩版，按版本选择启动）
   mcDetect: () => ipcRenderer.invoke('mc:detect'),
   mcLaunch: (req) => ipcRenderer.invoke('mc:launch', req),
   mcOpenFolder: (which) => ipcRenderer.invoke('mc:open-folder', which),

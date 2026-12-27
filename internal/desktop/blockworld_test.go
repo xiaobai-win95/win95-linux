@@ -428,3 +428,148 @@ func TestBW3DSaveRoundTrip(t *testing.T) {
 			b.pz, a.pz, b.yaw, a.yaw, b.pitch, a.pitch)
 	}
 }
+
+func TestBW3DMouseLookAndNoArrowLook(t *testing.T) {
+	a := NewBlockWorldApp(nil)
+	a.view3D = true
+	d := &Desktop{}
+	client := ui.Rect{0, 0, 960, 640}
+	a.client = client
+	a.mouseInit = false
+	a.lastMouseX, a.lastMouseY = 400, 300
+	// The first move only anchors the pointer; it must not jerk the camera.
+	a.Mouse(d, nil, client, MouseEvent{Kind: MouseMove, X: 400, Y: 300})
+	yaw0, pitch0 := a.yaw, a.pitch
+	a.Mouse(d, nil, client, MouseEvent{Kind: MouseMove, X: 460, Y: 300})
+	if !(a.yaw < yaw0) {
+		t.Fatalf("moving the mouse right should turn right: yaw %.3f -> %.3f", yaw0, a.yaw)
+	}
+	a.Mouse(d, nil, client, MouseEvent{Kind: MouseMove, X: 460, Y: 330})
+	if !(a.pitch > pitch0) {
+		t.Fatalf("moving the mouse down should look down: pitch %.3f -> %.3f", pitch0, a.pitch)
+	}
+	// Moving the mouse over the hotbar must not turn the camera.
+	yawHot := a.yaw
+	hb := hotbarRect(client, 4)
+	a.Mouse(d, nil, client, MouseEvent{Kind: MouseMove, X: hb.X + 4, Y: hb.Y + 4})
+	if a.yaw != yawHot {
+		t.Fatalf("hovering the hotbar rotated the camera: yaw %.3f -> %.3f", yawHot, a.yaw)
+	}
+	// Arrow keys no longer rotate the view.
+	yaw1 := a.yaw
+	a.Key(d, nil, KeyEvent{Name: "Right"})
+	a.Key(d, nil, KeyEvent{Name: "Left"})
+	a.Key(d, nil, KeyEvent{Name: "Up"})
+	a.Key(d, nil, KeyEvent{Name: "Down"})
+	now := time.Now()
+	for i := 0; i < 12; i++ {
+		a.Animate(d, nil, now.Add(time.Duration(i+1)*40*time.Millisecond))
+	}
+	if a.yaw != yaw1 {
+		t.Fatalf("arrow keys must not rotate the view: yaw %.3f -> %.3f", yaw1, a.yaw)
+	}
+}
+
+func TestBW3DRightClickPlacesBlock(t *testing.T) {
+	a := NewBlockWorldApp(nil)
+	a.savePath = filepath.Join(t.TempDir(), "save.json")
+	a.view3D = true
+	a.pitch = 1.2
+	a.updateHover3()
+	if !a.hover3Valid {
+		t.Fatal("looking down from spawn did not hit the ground")
+	}
+	// Clear the hovered block first so the crosshair points at an empty cell
+	// that is not inside the player.
+	if !a.breakBlock3(a.hover3X, a.hover3Y, a.hover3Z) {
+		t.Fatal("breakBlock3 failed")
+	}
+	a.sel = 1
+	start := a.hotbar[1].Count
+	if !a.RightClick(&Desktop{}, nil, 0, 0) {
+		t.Fatal("RightClick should be consumed by the game")
+	}
+	if a.hotbar[1].Count != start-1 {
+		t.Fatalf("dirt count = %d, want %d", a.hotbar[1].Count, start-1)
+	}
+	if got := a.world.At3(a.hover3PX, a.hover3PY, a.hover3PZ); got != bwDirt {
+		t.Fatalf("right-click did not place dirt at the crosshair: got %s", bwNames[got])
+	}
+	// F is the keyboard fallback for placing.
+	a.updateHover3()
+	if a.hover3Valid {
+		a.sel = 2
+		stoneBefore := a.hotbar[2].Count
+		a.Key(&Desktop{}, nil, KeyEvent{Name: "F", Rune: 'f'})
+		if a.hotbar[2].Count != stoneBefore-1 && a.hotbar[2].Count != stoneBefore {
+			t.Fatalf("F key changed the wrong slot: %d -> %d", stoneBefore, a.hotbar[2].Count)
+		}
+	}
+}
+
+func TestBW3DDropWithQAndPickUp(t *testing.T) {
+	a := NewBlockWorldApp(nil)
+	a.savePath = filepath.Join(t.TempDir(), "save.json")
+	a.view3D = true
+	a.pitch = 0
+	d := &Desktop{}
+	a.sel = 1
+	start := a.hotbar[1].Count
+	if !a.Key(d, nil, KeyEvent{Name: "Q", Rune: 'q'}) {
+		t.Fatal("Q key was not handled")
+	}
+	if a.hotbar[1].Count != start-1 {
+		t.Fatalf("dirt count = %d, want %d", a.hotbar[1].Count, start-1)
+	}
+	if len(a.drops) != 1 || a.drops[0].Block != bwDirt {
+		t.Fatalf("drops = %+v, want one dirt block", a.drops)
+	}
+	// Let it tumble to the ground; it must stay there while the player is away.
+	for i := 0; i < 80; i++ {
+		a.stepDrops(0.05)
+	}
+	if len(a.drops) != 1 {
+		t.Fatal("dropped block disappeared before the player walked to it")
+	}
+	if a.drops[0].Age < 0.4 {
+		t.Fatal("drop age did not advance")
+	}
+	// Walking onto the drop picks it back up.
+	dr := a.drops[0]
+	a.px = dr.X - bwPW/2
+	a.py = dr.Y - bwPH/2
+	a.pz = dr.Z - bwPW/2
+	a.stepDrops(0.05)
+	if len(a.drops) != 0 {
+		t.Fatal("drop was not picked up when the player walked over it")
+	}
+	if a.hotbar[1].Count != start {
+		t.Fatalf("dirt count after pickup = %d, want %d", a.hotbar[1].Count, start)
+	}
+}
+
+func TestBW2DDropWithQAndSaveRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	a := NewBlockWorldApp(nil)
+	a.savePath = filepath.Join(dir, "world.json")
+	a.view3D = false
+	a.sel = 3
+	start := a.hotbar[3].Count
+	if !a.Key(&Desktop{}, nil, KeyEvent{Name: "Q", Rune: 'q'}) {
+		t.Fatal("Q key was not handled in 2D view")
+	}
+	if a.hotbar[3].Count != start-1 || len(a.drops) != 1 {
+		t.Fatalf("2D drop failed: count %d -> %d, drops %d", start, a.hotbar[3].Count, len(a.drops))
+	}
+	// Move the player far away so the drop is not collected before saving.
+	a.px -= 120
+	if err := a.writeSave(); err != nil {
+		t.Fatal(err)
+	}
+	b := NewBlockWorldApp(nil)
+	b.savePath = a.savePath
+	b.loadWorld(false)
+	if len(b.drops) != 1 || b.drops[0].Block != a.drops[0].Block {
+		t.Fatalf("drops not restored: %+v", b.drops)
+	}
+}

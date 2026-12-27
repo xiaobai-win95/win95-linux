@@ -285,3 +285,35 @@ button,input,select{font-family:var(--pixel);-webkit-font-smoothing:none;font-sm
 .mc-btns{flex-wrap:wrap}
 .mc-btns button.primary:disabled,.mc-btns button.close:disabled{opacity:.45;cursor:not-allowed}
 #dlg-mc .note{margin-top:10px}
+
+/* ---------- v0.8：无限存档 / 外贸 / 探险 / 参观浮条 ---------- */
+.save-count{font-family:var(--song);font-size:12px;color:#6b5836;font-weight:normal;margin-left:6px}
+.save-newbar{display:flex;gap:6px;margin:6px 0 8px}
+.save-newbar input{flex:1;min-width:0;padding:6px 8px;border:1px solid var(--gold2);background:#fffaf0;color:#241708;font-family:var(--song);font-size:13px}
+.save-newbar .primary{flex:none;padding:6px 12px}
+.autosave-row{display:flex;align-items:center;gap:7px;background:#dccb9f;border:1px dashed var(--gold2);padding:7px 9px;margin:0 0 8px;font-family:var(--song);font-size:12px;color:#2c1c0c;cursor:pointer}
+.autosave-row input{width:15px;height:15px;accent-color:var(--red)}
+.save-list{max-height:42vh;overflow-y:auto;padding-right:2px}
+.slot-item.current{border-color:var(--red);box-shadow:0 0 0 1px var(--red) inset;background:#f0e0b8}
+.slot-btns{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.slot-btns .sbtn{padding:4px 8px;font-size:11px}
+.city-list{max-height:38vh;overflow-y:auto;padding-right:2px}
+.city-item{background:#e6d5ac;border:1px solid var(--gold2);padding:8px 10px;margin:6px 0;font-family:var(--song);font-size:12px;color:#2c1c0c}
+.city-item.done{background:#d6e6c8;border-color:#5d8a52}
+.city-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:3px}
+.city-head b{font-family:var(--kai);font-size:15px;color:var(--red)}
+.city-item.done .city-head b{color:#2f6b3a}
+.city-rel{font-size:11px;color:#6b5836;white-space:nowrap}
+.city-item small{display:block;line-height:1.6;color:#4a3a22;margin-bottom:5px}
+.gift-form{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.gift-form select,.gift-form input{flex:1;min-width:0;padding:4px 6px;font-size:12px;border:1px solid var(--gold2);background:#fffaf0;color:#241708;font-family:var(--song)}
+.gift-form .gift-n{flex:none;width:58px}
+.gift-form .sbtn{padding:4px 9px;font-size:11px;flex:none}
+.cave-list{max-height:40vh;overflow-y:auto;padding-right:2px}
+.caravan-list .trade-item{display:flex;align-items:center;gap:8px;background:#e6d5ac;border:1px solid var(--gold2);padding:7px 9px;margin:5px 0;font-family:var(--song);font-size:12px}
+.caravan-list .trade-item b{flex:1;min-width:0;font-weight:normal}
+.caravan-list .trade-item small{color:#6b5836;white-space:nowrap}
+.net-extra{margin-top:10px;padding-top:8px;border-top:1px dashed var(--gold2)}
+.net-extra .dlg-btns{flex-wrap:wrap;margin:6px 0}
+#visitbar{position:absolute;left:50%;bottom:118px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:7px 12px;background:#2a1d10;border:1px solid var(--gold);border-radius:4px;color:#f3e3b5;font-family:var(--song);font-size:13px;z-index:40;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+#visitbar .sbtn{padding:4px 10px;font-size:12px}

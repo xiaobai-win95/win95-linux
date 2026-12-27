@@ -77,6 +77,19 @@ type bwParticle struct {
 	size               int
 }
 
+// bwDrop is a block the player threw out with Q. It tumbles to the ground,
+// bobs in place, and is picked back up when the player walks close enough.
+type bwDrop struct {
+	X     float64 `json:"x"`
+	Y     float64 `json:"y"`
+	Z     float64 `json:"z"`
+	Block bwBlock `json:"block"`
+	VX    float64 `json:"vx,omitempty"`
+	VY    float64 `json:"vy,omitempty"`
+	VZ    float64 `json:"vz,omitempty"`
+	Age   float64 `json:"age,omitempty"`
+}
+
 type bwWorld struct {
 	W, D, H int
 	Seed    int64
@@ -378,10 +391,6 @@ type bwKeyState struct {
 	left, right bool
 	forward     bool
 	backward    bool
-	lookLeft    bool
-	lookRight   bool
-	lookUp      bool
-	lookDown    bool
 	until       time.Time
 }
 
@@ -401,6 +410,7 @@ type bwSaveFile struct {
 	Hotbar  []bwSlot `json:"hotbar"`
 	Sel     int      `json:"sel"`
 	Phase   float64  `json:"phase"`
+	Drops   []bwDrop `json:"drops,omitempty"`
 }
 
 type BlockWorldApp struct {
@@ -435,7 +445,9 @@ type BlockWorldApp struct {
 	mine3Z       int
 	lastMouseX   int
 	lastMouseY   int
-	mouseLooking bool
+	mouseInit    bool
+
+	drops []bwDrop
 
 	hotbar [9]bwSlot
 	sel    int
@@ -518,7 +530,9 @@ func (a *BlockWorldApp) newWorld(seed int64) {
 	}
 	a.sel = 0
 	a.particles = nil
+	a.drops = nil
 	a.floats = nil
+	a.mouseInit = false
 	a.craftOpen = false
 	a.craftSel = 0
 	a.mining = false
@@ -584,8 +598,9 @@ func (a *BlockWorldApp) showHelp(d *Desktop) {
 	d.MessageBox("方块世界 95 - 操作说明",
 		"移动：A / D 或 ← / →\n"+
 			"3D 移动：W A S D　跳跃：空格\n"+
-			"视角：方向键，或按住右键拖动\n"+
-			"挖掘：按住鼠标左键　放置：鼠标右键\n"+
+			"视角：移动鼠标（左右转身、上下抬头低头）\n"+
+			"挖掘：按住鼠标左键　放置：鼠标右键或 F\n"+
+			"丢弃：Q 把当前方块丢到面前，走近即可拾回\n"+
 			"选择方块：1-9 或滚轮\n"+
 			"合成面板：E　3D/剖面切换：V\n"+
 			"保存世界：Ctrl+S　读取：Ctrl+O\n\n"+
@@ -599,7 +614,7 @@ func (a *BlockWorldApp) showHelp(d *Desktop) {
 
 func (a *BlockWorldApp) showAbout(d *Desktop) {
 	d.MessageBox("关于方块世界 95",
-		"方块世界 95\n版本 26.5\n\n"+
+		"方块世界 95\n版本 26.10\n\n"+
 			"一个在 Windows 95 Linux 桌面上运行的\n三维体素沙盒小游戏：挖矿、建造、看日出。\n\n"+
 			"3D 视角由自研体素光栅化引擎逐像素光线步进渲染，\n"+
 			"具有真实的体积遮挡、透视和昼夜光照。\n"+
@@ -665,6 +680,7 @@ func (a *BlockWorldApp) writeSave() error {
 		Hotbar:  a.hotbar[:],
 		Sel:     a.sel,
 		Phase:   a.phase,
+		Drops:   a.drops,
 	}
 	data, err := json.MarshalIndent(sv, "", " ")
 	if err != nil {
@@ -777,10 +793,19 @@ func (a *BlockWorldApp) applySave(sv bwSaveFile) error {
 	}
 	a.particles = nil
 	a.floats = nil
+	a.drops = nil
+	for _, dr := range sv.Drops {
+		if dr.Block > bwAir && dr.Block < bwBlockCount &&
+			dr.X >= 0 && dr.X <= float64(w.W*bwTile) &&
+			dr.Y >= 0 && dr.Y <= float64(w.H*bwTile) &&
+			dr.Z >= 0 && dr.Z <= float64(w.D*bwTile) {
+			a.drops = append(a.drops, dr)
+		}
+	}
 	a.mining = false
 	a.mineProg = 0
 	a.hover3Valid = false
-	a.mouseLooking = false
+	a.mouseInit = false
 	a.dirty = false
 	return nil
 }
@@ -814,18 +839,8 @@ func (a *BlockWorldApp) Animate(d *Desktop, w *Window, now time.Time) {
 	a.cloudShift += dt * 5
 	a.stepKeys(now)
 	if a.view3D {
-		if a.keys.lookLeft {
-			a.yaw -= dt * 1.9
-		}
-		if a.keys.lookRight {
-			a.yaw += dt * 1.9
-		}
-		if a.keys.lookUp {
-			a.pitch -= dt * 1.4
-		}
-		if a.keys.lookDown {
-			a.pitch += dt * 1.4
-		}
+		// Mouse movement turns the camera (see mouse3D); the arrow keys no
+		// longer rotate the view.
 		a.pitch = math.Max(-1.45, math.Min(1.45, a.pitch))
 		a.stepPhysics3(dt)
 		a.updateHover3()
@@ -834,6 +849,7 @@ func (a *BlockWorldApp) Animate(d *Desktop, w *Window, now time.Time) {
 		a.stepPhysics(dt)
 		a.stepMining(dt)
 	}
+	a.stepDrops(dt)
 	a.stepParticles(dt)
 	a.stepFloats(dt)
 	d.Invalidate()
@@ -1124,6 +1140,157 @@ func (a *BlockWorldApp) stepParticles(dt float64) {
 	a.particles = out
 }
 
+// dropSelected throws one block from the selected hotbar slot out in front of
+// the player (Q). The dropped block falls to the ground and can be picked up
+// again by walking over it.
+func (a *BlockWorldApp) dropSelected() bool {
+	slot := &a.hotbar[a.sel]
+	if slot.Count <= 0 {
+		a.setStatus("手上没有可丢弃的方块")
+		return false
+	}
+	b := slot.Block
+	slot.Count--
+	if slot.Count == 0 {
+		*slot = bwSlot{}
+	}
+	var x, y, z, vx, vy, vz float64
+	if a.view3D {
+		ex, ey, ez := a.eye()
+		dx, dy, dz := a.lookDir()
+		x, y, z = ex+dx*20, ey+dy*20, ez+dz*20
+		vx, vy, vz = dx*110, dy*110-110, dz*110
+	} else {
+		x = a.px + float64(a.face)*16 + bwPW/2
+		y = a.py + 4
+		z = a.pz + bwPW/2
+		vx = float64(a.face) * 80
+		vy = -140
+	}
+	a.drops = append(a.drops, bwDrop{X: x, Y: y, Z: z, Block: b, VX: vx, VY: vy, VZ: vz})
+	a.setStatus("已丢出 " + bwNames[b] + "（走近可拾回）")
+	bwSound("dig")
+	a.dirty = true
+	if a.d != nil {
+		a.d.Invalidate()
+	}
+	return true
+}
+
+func (a *BlockWorldApp) dropSolidAt(x, y, z float64) bool {
+	return a.solidTile3(int(math.Floor(x/bwTile)), int(math.Floor(y/bwTile)), int(math.Floor(z/bwTile)))
+}
+
+// dropBlocked3 reports whether a small dropped-block cube centred at x,y,z
+// would overlap a solid block.
+func (a *BlockWorldApp) dropBlocked3(x, y, z float64) bool {
+	const r = 2.5
+	return a.dropSolidAt(x-r, y, z-r) || a.dropSolidAt(x+r, y, z-r) ||
+		a.dropSolidAt(x-r, y, z+r) || a.dropSolidAt(x+r, y, z+r)
+}
+
+func (a *BlockWorldApp) playerNearDrop(dr bwDrop) bool {
+	dx := dr.X - (a.px + bwPW/2)
+	dz := dr.Z - (a.pz + bwPW/2)
+	if dx*dx+dz*dz > 15*15 {
+		return false
+	}
+	dy := dr.Y - (a.py + bwPH/2)
+	return dy > -bwPH/2-10 && dy < bwPH/2+10
+}
+
+func (a *BlockWorldApp) stepDrops(dt float64) {
+	if len(a.drops) == 0 {
+		return
+	}
+	out := a.drops[:0]
+	for _, dr := range a.drops {
+		dr.Age += dt
+		nx := dr.X + dr.VX*dt
+		if !a.dropBlocked3(nx, dr.Y, dr.Z) {
+			dr.X = nx
+		} else {
+			dr.VX = 0
+		}
+		nz := dr.Z + dr.VZ*dt
+		if !a.dropBlocked3(dr.X, dr.Y, nz) {
+			dr.Z = nz
+		} else {
+			dr.VZ = 0
+		}
+		dr.VY += 700 * dt
+		if dr.VY > 520 {
+			dr.VY = 520
+		}
+		ny := dr.Y + dr.VY*dt
+		if a.dropBlocked3(dr.X, ny+3, dr.Z) {
+			if dr.VY > 0 {
+				cell := int(math.Floor((ny + 3) / bwTile))
+				dr.Y = float64(cell*bwTile) - 3
+				dr.VX *= 0.35
+				dr.VZ *= 0.35
+			}
+			dr.VY = 0
+		} else {
+			dr.Y = ny
+		}
+		if dr.Y > float64(a.world.H*bwTile)+64 {
+			continue // fell out of the world
+		}
+		if dr.Age > 0.4 && a.playerNearDrop(dr) {
+			a.addItem(dr.Block)
+			a.setStatus("拾回 " + bwNames[dr.Block])
+			a.dirty = true
+			continue
+		}
+		out = append(out, dr)
+	}
+	a.drops = out
+}
+
+// drawDrops3D projects dropped blocks into the first-person view and paints
+// them as small shaded cubes that bob above the ground.
+func (a *BlockWorldApp) drawDrops3D(c *ui.Canvas, client ui.Rect) {
+	if len(a.drops) == 0 || client.W < 8 || client.H < 8 {
+		return
+	}
+	ex, ey, ez := a.eye()
+	cp, sp := math.Cos(a.pitch), math.Sin(a.pitch)
+	cy, sy := math.Cos(a.yaw), math.Sin(a.yaw)
+	fwdX, fwdY, fwdZ := cy*cp, sp, sy*cp
+	rightX, rightZ := sy, -cy
+	upX, upY, upZ := cy*sp, -cp, sy*sp
+	const fov = 1.0
+	aspect := float64(client.W) / float64(client.H)
+	for _, dr := range a.drops {
+		rx, ry, rz := dr.X-ex, dr.Y-ey, dr.Z-ez
+		camX := rx*rightX + rz*rightZ
+		camY := rx*upX + ry*upY + rz*upZ
+		camZ := rx*fwdX + ry*fwdY + rz*fwdZ
+		if camZ < 6 {
+			continue
+		}
+		u := (camX / camZ) / (fov * aspect)
+		v := (camY / camZ) / fov
+		sx := client.X + client.W/2 + int(u*float64(client.W)/2)
+		sy := client.Y + client.H/2 - int(v*float64(client.H)/2) + int(math.Sin(dr.Age*4)*2)
+		size := int((8.0 / camZ) * (float64(client.H) / 2) / fov)
+		if size < 5 {
+			size = 5
+		}
+		if size > 46 {
+			size = 46
+		}
+		if sx+size < client.X || sx-size > client.Right() || sy+size < client.Y || sy-size > client.Bottom() {
+			continue
+		}
+		col := bwBaseColor[dr.Block]
+		c.FillRect(ui.Rect{sx - size/2, sy - size/2, size, size}, col)
+		c.Frame(ui.Rect{sx - size/2, sy - size/2, size, size}, bwShade(col, 0.55))
+		c.FillRect(ui.Rect{sx - size/2 + 1, sy - size/2 + 1, size / 4, size / 4}, bwShade(col, 1.25))
+	}
+}
+
 func (a *BlockWorldApp) jump() {
 	if !a.onGround {
 		return
@@ -1170,19 +1337,28 @@ func (a *BlockWorldApp) Key(d *Desktop, w *Window, ev KeyEvent) bool {
 			a.keys.forward = true
 		case "S":
 			a.keys.backward = true
-		case "Left":
-			a.keys.lookLeft = true
-		case "Right":
-			a.keys.lookRight = true
-		case "Up":
-			a.keys.lookUp = true
-		case "Down":
-			a.keys.lookDown = true
+		case "Left", "Right", "Up", "Down":
+			// 方向键不再调整视角：视角完全由鼠标控制（见 mouse3D）。
+			return true
 		case " ":
 			a.jump()
+		case "Q":
+			a.dropSelected()
+			return true
+		case "F":
+			a.placeAtCrosshair()
+			return true
 		default:
 			if ev.Rune >= '1' && ev.Rune <= '9' {
 				a.sel = int(ev.Rune - '1')
+				return true
+			}
+			if ev.Rune == 'q' || ev.Rune == 'Q' {
+				a.dropSelected()
+				return true
+			}
+			if ev.Rune == 'f' || ev.Rune == 'F' {
+				a.placeAtCrosshair()
 				return true
 			}
 			return false
@@ -1202,9 +1378,16 @@ func (a *BlockWorldApp) Key(d *Desktop, w *Window, ev KeyEvent) bool {
 	case "W", "Up", " ":
 		a.jump()
 		return true
+	case "Q":
+		a.dropSelected()
+		return true
 	}
 	if ev.Rune >= '1' && ev.Rune <= '9' {
 		a.sel = int(ev.Rune - '1')
+		return true
+	}
+	if ev.Rune == 'q' || ev.Rune == 'Q' {
+		a.dropSelected()
 		return true
 	}
 	return false
@@ -1275,6 +1458,21 @@ func (a *BlockWorldApp) Mouse(d *Desktop, w *Window, client ui.Rect, ev MouseEve
 	}
 }
 
+// bwMouseSens is the radians of camera turn per pixel of mouse movement.
+const bwMouseSens = 0.0045
+
+func (a *BlockWorldApp) overHotbar(client ui.Rect, x, y int) bool {
+	for i := 0; i < 9; i++ {
+		if hotbarRect(client, i).Contains(x, y) {
+			return true
+		}
+	}
+	return false
+}
+
+// mouse3D handles the first-person view. Moving the mouse turns the camera
+// directly (no button held, no pointer lock): moving right turns right, moving
+// down looks down. Arrow keys no longer rotate the view.
 func (a *BlockWorldApp) mouse3D(d *Desktop, client ui.Rect, ev MouseEvent) {
 	for i := 0; i < 9; i++ {
 		if hotbarRect(client, i).Contains(ev.X, ev.Y) && ev.Kind == MouseDown {
@@ -1289,9 +1487,18 @@ func (a *BlockWorldApp) mouse3D(d *Desktop, client ui.Rect, ev MouseEvent) {
 		dx := ev.X - a.lastMouseX
 		dy := ev.Y - a.lastMouseY
 		a.lastMouseX, a.lastMouseY = ev.X, ev.Y
-		if a.mouseLooking {
-			a.yaw += float64(dx) * 0.006
-			a.pitch = math.Max(-1.45, math.Min(1.45, a.pitch+float64(dy)*0.006))
+		if !a.mouseInit {
+			a.mouseInit = true
+			return
+		}
+		if a.overHotbar(client, ev.X, ev.Y) {
+			return
+		}
+		if dx != 0 || dy != 0 {
+			// yaw grows counter-clockwise: moving the mouse right must reduce
+			// yaw so the view turns to the right. pitch grows downward.
+			a.yaw -= float64(dx) * bwMouseSens
+			a.pitch = math.Max(-1.45, math.Min(1.45, a.pitch+float64(dy)*bwMouseSens))
 			a.updateHover3()
 			d.Invalidate()
 		}
@@ -1315,18 +1522,57 @@ func (a *BlockWorldApp) mouse3D(d *Desktop, client ui.Rect, ev MouseEvent) {
 			d.Invalidate()
 		}
 	case 3:
+		// Fallback if a right-button event reaches the app directly.
 		if ev.Kind == MouseDown {
-			a.mouseLooking = true
-			a.lastMouseX, a.lastMouseY = ev.X, ev.Y
-		} else if ev.Kind == MouseUp {
-			a.mouseLooking = false
-			a.updateHover3()
-			if a.hover3Valid {
-				a.placeBlock3(a.hover3PX, a.hover3PY, a.hover3PZ)
-			}
-			d.Invalidate()
+			a.placeAtCrosshair()
 		}
 	}
+}
+
+// RightClick lets the game consume right-clicks in its client area: the
+// desktop normally turns button 3 into a context menu before the app sees a
+// MouseDown, which is why placing blocks never worked. In the 3D view this
+// places the selected block at the crosshair; in the 2D slice it places at the
+// clicked tile.
+func (a *BlockWorldApp) RightClick(d *Desktop, w *Window, x, y int) bool {
+	if a.craftOpen {
+		return false
+	}
+	if a.view3D {
+		a.placeAtCrosshair()
+		return true
+	}
+	if w != nil {
+		client := w.ClientRect()
+		a.client = client
+		a.updateCamera(client)
+		if tx, ty, ok := a.tileAt(client, x, y); ok {
+			a.placeBlock(tx, ty)
+		}
+	}
+	if d != nil {
+		d.Invalidate()
+	}
+	return true
+}
+
+// placeAtCrosshair places one block from the selected slot in the empty cell
+// the crosshair is pointing at.
+func (a *BlockWorldApp) placeAtCrosshair() bool {
+	if !a.view3D {
+		return false
+	}
+	a.updateHover3()
+	if !a.hover3Valid {
+		a.setStatus("准星前方没有可放置的位置")
+		return false
+	}
+	before := a.hotbar[a.sel].Count
+	a.placeBlock3(a.hover3PX, a.hover3PY, a.hover3PZ)
+	if a.d != nil {
+		a.d.Invalidate()
+	}
+	return a.hotbar[a.sel].Count != before
 }
 
 func (a *BlockWorldApp) tileAt(client ui.Rect, sx, sy int) (int, int, bool) {
@@ -1378,6 +1624,7 @@ func (a *BlockWorldApp) Paint(d *Desktop, w *Window, c *ui.Canvas, client ui.Rec
 	f := ui.DefaultFont()
 	if a.view3D {
 		a.render3D(c, client)
+		a.drawDrops3D(c, client)
 		a.drawCrosshair3(c, client, f)
 		a.drawHUD(c, client, f)
 		if a.craftOpen {
@@ -1436,6 +1683,15 @@ func (a *BlockWorldApp) Paint(d *Desktop, w *Window, c *ui.Canvas, client ui.Rec
 			continue
 		}
 		c.FillRect(ui.Rect{sx, sy, p.size, p.size}, p.col)
+	}
+
+	for _, dr := range a.drops {
+		sx := client.X + int(dr.X) - a.camX - 4
+		sy := client.Y + int(dr.Y) - a.camY - 4 + int(math.Sin(dr.Age*4)*2)
+		if sx+8 < client.X || sx > client.Right() || sy+8 < client.Y || sy > client.Bottom() {
+			continue
+		}
+		drawBWBlock(c, dr.Block, sx, sy, 77)
 	}
 
 	a.drawPlayer(c, client)
@@ -1849,10 +2105,10 @@ func (a *BlockWorldApp) drawHUD(c *ui.Canvas, client ui.Rect, f *ui.Font) {
 	}
 	if a.view3D {
 		f.Text(c, panel.X+10, panel.Y+21, fmt.Sprintf("X %d   Y %d   Z %d   ·   %s", tx, ty, tz, period), 0xC8D8E8)
-		f.Text(c, panel.X+10, panel.Y+37, "WASD 移动 · 右键拖动视角 · V 剖面", 0x8FA6B8)
+		f.Text(c, panel.X+10, panel.Y+37, "WASD 移动 · 鼠标转视角 · 右键/F 放 · Q 丢弃", 0x8FA6B8)
 	} else {
 		f.Text(c, panel.X+10, panel.Y+21, fmt.Sprintf("X %d   Y %d   ·   %s", tx, ty, period), 0xC8D8E8)
-		f.Text(c, panel.X+10, panel.Y+37, "A/D 移动 · 左键挖 · 右键放 · V 3D", 0x8FA6B8)
+		f.Text(c, panel.X+10, panel.Y+37, "A/D 移动 · 左键挖 · 右键放 · Q 丢弃 · V 3D", 0x8FA6B8)
 	}
 
 	for i := 0; i < 9; i++ {

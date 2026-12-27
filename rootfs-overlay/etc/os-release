@@ -1,5 +1,5 @@
 NAME="Windows 95 Linux"
-PRETTY_NAME="Windows 95 Linux 中文版 26.9"
+PRETTY_NAME="Windows 95 Linux 中文版 26.10"
 ID=win95linux
-VERSION_ID="26.9"
-VERSION="26.9 (ARM64/UEFI)"
+VERSION_ID="26.10"
+VERSION="26.10 (ARM64/UEFI)"

@@ -43,7 +43,7 @@ func TestMCGameDetectDirAndTarball(t *testing.T) {
 	if err := os.MkdirAll(downloads, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	withMCGameDirs(t, []string{filepath.Join(optDir, "game-v0.7")}, []string{downloads})
+	withMCGameDirs(t, []string{filepath.Join(optDir, "game-v0.8")}, []string{downloads})
 
 	// 什么都没装：既没有目录也没有安装包
 	if got := mcGameFindDir(); got != "" {
@@ -56,15 +56,15 @@ func TestMCGameDetectDirAndTarball(t *testing.T) {
 		t.Fatalf("menu desc = %q, want 未安装 hint", desc)
 	}
 
-	// 只有安装包：菜单提示“发现 v0.7 安装包”
-	tarPath := filepath.Join(downloads, "MC龙之崛起-v0.7-Linux-arm64.tar.gz")
+	// 只有安装包：菜单提示“发现 v0.8 安装包”
+	tarPath := filepath.Join(downloads, "MC龙之崛起-v0.8-Linux-arm64.tar.gz")
 	if err := os.WriteFile(tarPath, []byte("fake-tar"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if got := mcGameFindTarball(); got != tarPath {
 		t.Fatalf("mcGameFindTarball() = %q, want %q", got, tarPath)
 	}
-	if desc := mcGameMenuDesc(); !strings.Contains(desc, "发现 v0.7 安装包") {
+	if desc := mcGameMenuDesc(); !strings.Contains(desc, "发现 v0.8 安装包") {
 		t.Fatalf("menu desc = %q, want 安装包 hint", desc)
 	}
 	// 无关的 tar.gz 不能被误认
@@ -76,7 +76,7 @@ func TestMCGameDetectDirAndTarball(t *testing.T) {
 	}
 
 	// 不完整的目录（缺少 resources/app/index.html）不算已安装
-	gameDir := filepath.Join(optDir, "game-v0.7")
+	gameDir := filepath.Join(optDir, "game-v0.8")
 	if err := os.MkdirAll(filepath.Join(gameDir, "resources"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestMCGameDetectDirAndTarball(t *testing.T) {
 	if got := mcGameFindDir(); got != gameDir {
 		t.Fatalf("mcGameFindDir() = %q, want %q", got, gameDir)
 	}
-	if desc := mcGameMenuDesc(); !strings.Contains(desc, "已检测到 v0.7") {
+	if desc := mcGameMenuDesc(); !strings.Contains(desc, "已检测到 v0.8") {
 		t.Fatalf("menu desc = %q, want 已检测到 hint", desc)
 	}
 
@@ -165,9 +165,9 @@ func TestMCGameLauncherScript(t *testing.T) {
 	}
 	script := string(data)
 	for _, want := range []string{
-		"MC龙之崛起-v0.7-Linux-arm64.tar.gz",
+		"MC龙之崛起-v0.8-Linux-arm64.tar.gz",
 		"resources/app/index.html",
-		"/opt/game-v0.7",
+		"/opt/game-v0.8",
 		"win95-arch-bootstrap",
 		"win95-arch-run",
 		"pacman -Sy --noconfirm --needed",

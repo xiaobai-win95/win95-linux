@@ -19,7 +19,10 @@ type bwHit struct {
 }
 
 func (a *BlockWorldApp) eye() (float64, float64, float64) {
-	return a.px + bwPW/2, a.py + 4, a.pz + bwPW/2
+	// Eyes sit 6px below the top of the 26px-tall body (about 1.25 blocks
+	// above the feet) instead of at ankle height, so the first-person view
+	// looks over the terrain naturally.
+	return a.px + bwPW/2, a.py + bwPH - 6, a.pz + bwPW/2
 }
 
 func (a *BlockWorldApp) lookDir() (float64, float64, float64) {

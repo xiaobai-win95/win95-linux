@@ -1,5 +1,5 @@
 /* 联机客户端：上帝视角无小人，联机同步聊天、建造/拆除操作与状态
-   v0.7：应用层心跳保活（10 秒 ping / 30 秒无响应判死）+ 断线指数退避自动重连 */
+   v0.8：应用层心跳保活（10 秒 ping / 30 秒无响应判死）+ 断线指数退避自动重连 */
 (function (global) {
   'use strict';
   const U = global.MCU;
@@ -284,6 +284,7 @@
       case 'welcome':
         this.id = m.id;
         (m.peers || []).forEach(p => this._syncPeer(p));
+        if (this.game.ui && this.game.ui.renderNetPeers) this.game.ui.renderNetPeers();
         break;
       case 'join':
         this._syncPeer(m);
@@ -309,6 +310,21 @@
         break;
       case 'state':
         if (!this.isHost && m.data) g.importState(m.data);
+        break;
+      // v0.8：互访参观与协助建造
+      case 'visit:request':
+        if (g.onVisitRequest) g.onVisitRequest(m.name || (this.peers[m.id] && this.peers[m.id].name) || '访客', m.id);
+        break;
+      case 'visit:state':
+        if (g.onVisitState) g.onVisitState(m);
+        break;
+      case 'help:request':
+        if (g.onHelpRequest) g.onHelpRequest(m.name || (this.peers[m.id] && this.peers[m.id].name) || '访客', m.id);
+        break;
+      case 'help:accept':
+      case 'help:deny':
+      case 'help:revoke':
+        if (g.onHelpAnswer) g.onHelpAnswer(m);
         break;
       case 'leave':
         if (this.peers[m.id]) g.log((this.peers[m.id].name || '侠客') + ' 离开了房间', 'info');

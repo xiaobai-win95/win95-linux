@@ -724,7 +724,7 @@ func (d *Desktop) subEntry(id string) *startEntry {
 
 func (d *Desktop) showAbout() {
 	d.MessageBox("关于 Windows 95 Linux",
-		"Windows 95 Linux 中文版\n版本 26.9 · ARM64 / UEFI\n\n"+
+		"Windows 95 Linux 中文版\n版本 26.10 · ARM64 / UEFI\n\n"+
 			"嵌套系统与 Windows 95 Linux 沙盒：在窗口内运行第二套完整桌面，\n"+
 			"可随时重启或重置，输入输出完全独立。\n"+
 			"安装器可创建多个普通用户、设置普通用户与 root 密码、开启启动登录界面；\n"+
@@ -827,6 +827,7 @@ func (d *Desktop) programEntries() []startEntry {
 		{id: "agent", label: "Agent Studio（智能体工作台）", icon: ui.IcoAI, enabled: true, action: func() { d.openAgentStudio() }},
 		{id: "wine", label: "Wine 兼容层（Windows 程序）", icon: ui.IcoWine, enabled: true, action: func() { d.openWine() }},
 		{id: "win11sandbox", label: "Windows 11 沙盒（Wine 11 隔离环境）", icon: ui.IcoWine, enabled: true, action: func() { d.openWin11Sandbox() }},
+		{id: "winxpsandbox", label: "Windows XP 沙盒（中文版 · x86 Box 模拟）", icon: ui.IcoWine, enabled: true, action: func() { d.openWinXPSandbox() }},
 		{id: "nested-sandbox", label: "Windows 95 Linux 沙盒（嵌套系统）", icon: ui.IcoComputer, enabled: true, action: func() { d.openNestedSandbox() }},
 		{id: "useraccounts", label: "用户账户与登录", icon: ui.IcoSetup, enabled: true, action: func() { d.openUserAccounts() }},
 		{id: "accessibility", label: "辅助功能（无障碍工具）", icon: ui.IcoSetup, enabled: true, action: func() { d.openAccessibility() }},
@@ -888,7 +889,7 @@ func (d *Desktop) programEntries() []startEntry {
 			{id: "term", label: "终端", icon: ui.IcoTerminal, enabled: true, action: func() { d.openTerminal() }},
 		}
 	}
-	// v26.9：沙盒内部同样提供“嵌套系统”入口（可继续建下一层沙盒，最多 nestedMaxDepth 层）
+	// v26.10：沙盒内部同样提供“嵌套系统”入口（可继续建下一层沙盒，最多 nestedMaxDepth 层）
 	if d.sandboxDepth >= nestedMaxDepth {
 		out := items[:0]
 		for _, it := range items {

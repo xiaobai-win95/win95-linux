@@ -197,6 +197,116 @@ func TestApplyUpdate(t *testing.T) {
 	}
 }
 
+func TestApplyUpdatePreservesUserAccounts(t *testing.T) {
+	superDir := t.TempDir()
+	slotA := SlotPath(superDir, SlotA)
+	files := map[string]string{
+		"etc/passwd":           "root:x:0:0:root:/root:/bin/sh\nxiaobai:x:1000:1000::/home/xiaobai:/bin/sh\n",
+		"etc/shadow":           "root:$6$root-hash:19000:0:99999:7:::\nxiaobai:$6$user-hash:19000:0:99999:7:::\n",
+		"etc/group":            "root:x:0:\nxiaobai:x:1000:\n",
+		"etc/gshadow":          "root:!::\nxiaobai:!::\n",
+		"etc/win95-login.conf": "ENABLE=1\nDEFAULT=xiaobai\n",
+		"etc/win95-ota.conf":   "MIRROR=gh-proxy.com\n",
+		"etc/hostname":         "win95-xiaobai\n",
+		"etc/win95-version":    "VERSION=26.9\n",
+		"home/xiaobai/桌面/note.txt": "我的文档",
+		"root/.bashrc":               "export EDITOR=vi\n",
+	}
+	for rel, body := range files {
+		p := filepath.Join(slotA, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := WriteState(superDir, NewState("abcd-1234", "26.9")); err != nil {
+		t.Fatal(err)
+	}
+	// 更新包 rootfs 是全新 Alpine 初始镜像：自带默认账户文件与空 home 目录
+	dir := t.TempDir()
+	rootfs := filepath.Join(dir, "rootfs.tar.gz")
+	writeTarGz(t, rootfs, map[string]string{
+		"etc/passwd":          "root:x:0:0:root:/root:/bin/ash\n",
+		"etc/shadow":          "root:!::0:::::\n",
+		"etc/group":           "root:x:0:\n",
+		"etc/win95-version":   "VERSION=26.10\n",
+		"etc/new-release":     "hello 26.10\n",
+		"home/alpine-default": "should disappear\n",
+		"root/.profile":       "default profile\n",
+	})
+	sum := fileSHA(t, rootfs)
+	st, err := os.Stat(rootfs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pm := PackageManifest{
+		Format: Format, Version: "26.10", SlotLayout: Layout,
+		RootfsFile: "rootfs.tar.gz", RootfsSHA256: sum, RootfsSize: st.Size(),
+	}
+	data, err := json.Marshal(pm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkgDir := filepath.Join(dir, "pkg")
+	if err := os.MkdirAll(pkgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pkgDir, "rootfs.tar.gz"), mustRead(t, rootfs), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pkgDir, "manifest.json"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pkg := filepath.Join(dir, "update.tar.gz")
+	writeTarGz(t, pkg, map[string]string{
+		"manifest.json": string(data),
+		"rootfs.tar.gz": string(mustRead(t, rootfs)),
+	})
+
+	res, err := ApplyUpdate(superDir, pkg, "abcd-1234", "26.9", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slotB := SlotPath(superDir, res.Slot)
+	check := func(rel, want string) {
+		t.Helper()
+		got, err := os.ReadFile(filepath.Join(slotB, rel))
+		if err != nil || string(got) != want {
+			t.Fatalf("%s = %q, %v; want %q", rel, got, err, want)
+		}
+	}
+	check("etc/passwd", files["etc/passwd"])
+	check("etc/shadow", files["etc/shadow"])
+	check("etc/group", files["etc/group"])
+	check("etc/gshadow", files["etc/gshadow"])
+	check("etc/win95-login.conf", files["etc/win95-login.conf"])
+	check("etc/win95-ota.conf", files["etc/win95-ota.conf"])
+	check("etc/hostname", files["etc/hostname"])
+	check("home/xiaobai/桌面/note.txt", files["home/xiaobai/桌面/note.txt"])
+	check("root/.bashrc", files["root/.bashrc"])
+	check("etc/new-release", "hello 26.10\n")
+	if _, err := os.Stat(filepath.Join(slotB, "home", "alpine-default")); !os.IsNotExist(err) {
+		t.Fatalf("package default home file should not survive, err=%v", err)
+	}
+	if _, err := os.Stat(filepath.Join(slotB, "root", ".profile")); !os.IsNotExist(err) {
+		t.Fatalf("package default root profile should not survive, err=%v", err)
+	}
+	// 密码文件权限保持仅 root 可读写
+	if info, err := os.Stat(filepath.Join(slotB, "etc", "shadow")); err != nil || info.Mode().Perm()&0o077 != 0 {
+		t.Fatalf("shadow permissions not preserved: %v, %v", info, err)
+	}
+	// 保留目录是暂存区，更新完成后应清理
+	if _, err := os.Stat(filepath.Join(superDir, CacheDir, "preserve")); !os.IsNotExist(err) {
+		t.Fatalf("preserve dir should be removed, err=%v", err)
+	}
+	// 当前活动插槽不受影响
+	if got, err := os.ReadFile(filepath.Join(slotA, "etc", "win95-version")); err != nil || !strings.Contains(string(got), "26.9") {
+		t.Fatalf("active slot changed: %q, %v", got, err)
+	}
+}
+
 func TestFetchManifestAndDownload(t *testing.T) {
 	payload := []byte(strings.Repeat("ota-payload-", 10000))
 	sum := sha256.Sum256(payload)

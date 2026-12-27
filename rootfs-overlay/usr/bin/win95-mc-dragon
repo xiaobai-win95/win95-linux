@@ -1,5 +1,5 @@
 #!/bin/sh
-# MC龙之崛起 v0.7 启动器（Windows 95 Linux 26.9 起内置入口）
+# MC龙之崛起 v0.8 启动器（Windows 95 Linux 26.10 起内置入口）
 #
 # 游戏本体是 Electron（glibc）程序。Windows 95 Linux 桌面运行在 Alpine（musl）
 # 上，不能直接运行 glibc 的 Electron，因此这里把游戏放进 Arch Linux ARM
@@ -7,17 +7,17 @@
 # （DISPLAY=:1，由桌面启动本脚本时传入）。
 #
 # 查找顺序：
-#   1. 已解压的游戏目录：/opt/game-v0.7、/root/游戏/game-v0.7、
-#      /root/下载/game-v0.7、/root/桌面/game-v0.7、/root/game-v0.7；
+#   1. 已解压的游戏目录：/opt/game-v0.8、/root/游戏/game-v0.8、
+#      /root/下载/game-v0.8、/root/桌面/game-v0.8、/root/game-v0.8；
 #   2. 未找到目录时，在 /root/下载、/root/桌面、/root/共享、/opt 中查找
-#      安装包 MC龙之崛起-v0.7-Linux-arm64.tar.gz 并解压到 /opt/game-v0.7。
+#      安装包 MC龙之崛起-v0.8-Linux-arm64.tar.gz 并解压到 /opt/game-v0.8。
 # 首次运行会自动安装 Arch Linux ARM 子系统（约 800MB）与 Electron 依赖。
 
 ARCH_ROOT=/opt/archlinux
-GAME_DIR=/opt/game-v0.7
+GAME_DIR=/opt/game-v0.8
 GAME_BIN=mc-dragon-rising
-GAME_TAR_GLOB="*v0.7*Linux*arm64*.tar.gz"
-CHROOT_GAME_DIR=/opt/game-v0.7
+GAME_TAR_GLOB="*v0.8*Linux*arm64*.tar.gz"
+CHROOT_GAME_DIR=/opt/game-v0.8
 CHROOT_DIR="$ARCH_ROOT$CHROOT_GAME_DIR"
 LOG=/tmp/win95-mc-dragon.log
 PACMAN_LOG=/tmp/win95-mc-dragon-pacman.log
@@ -44,7 +44,7 @@ valid_game_dir() {
 }
 
 find_game_dir() {
-	for dir in /opt/game-v0.7 "/root/游戏/game-v0.7" "/root/下载/game-v0.7" "/root/桌面/game-v0.7" /root/game-v0.7; do
+	for dir in /opt/game-v0.8 "/root/游戏/game-v0.8" "/root/下载/game-v0.8" "/root/桌面/game-v0.8" /root/game-v0.8; do
 		if valid_game_dir "$dir"; then
 			printf '%s\n' "$dir"
 			return 0
@@ -71,7 +71,7 @@ FOUND_DIR=$(find_game_dir || true)
 if [ -z "$FOUND_DIR" ]; then
 	TARBALL=$(find_game_tarball || true)
 	if [ -z "$TARBALL" ]; then
-		fail "未找到 MC龙之崛起 v0.7（Linux ARM64 版）。请把 MC龙之崛起-v0.7-Linux-arm64.tar.gz 放到 /root/下载 后重试。"
+		fail "未找到 MC龙之崛起 v0.8（Linux ARM64 版）。请把 MC龙之崛起-v0.8-Linux-arm64.tar.gz 放到 /root/下载 后重试。"
 	fi
 	status begin "$TITLE" "正在解压安装包…"
 	log "extracting $TARBALL -> $GAME_DIR"
@@ -79,11 +79,18 @@ if [ -z "$FOUND_DIR" ]; then
 	if ! tar -xzf "$TARBALL" -C "$GAME_DIR" >>"$LOG" 2>&1; then
 		fail "解压失败：$TARBALL（详见 $LOG）"
 	fi
-	# 兼容包内多一层 game-v0.7/ 目录的打包方式
-	if ! valid_game_dir "$GAME_DIR" && valid_game_dir "$GAME_DIR/game-v0.7"; then
-		mv "$GAME_DIR" "$GAME_DIR.inner" 2>/dev/null || true
-		mv "$GAME_DIR.inner/game-v0.7" "$GAME_DIR" 2>/dev/null || true
-		rm -rf "$GAME_DIR.inner" 2>/dev/null || true
+	# 兼容包内多一层顶层目录的打包方式（如 MC龙之崛起-v0.8-Linux-arm64/ 或 game-v0.8/）
+	if ! valid_game_dir "$GAME_DIR"; then
+		for sub in "$GAME_DIR"/*/; do
+			sub=${sub%/}
+			[ -d "$sub" ] || continue
+			if valid_game_dir "$sub"; then
+				mv "$GAME_DIR" "$GAME_DIR.inner" 2>/dev/null || true
+				mv "$GAME_DIR.inner/$(basename "$sub")" "$GAME_DIR" 2>/dev/null || true
+				rm -rf "$GAME_DIR.inner" 2>/dev/null || true
+				break
+			fi
+		done
 	fi
 	valid_game_dir "$GAME_DIR" || fail "安装包内容不完整（缺少 $GAME_BIN 或 resources/app/index.html）"
 	FOUND_DIR="$GAME_DIR"

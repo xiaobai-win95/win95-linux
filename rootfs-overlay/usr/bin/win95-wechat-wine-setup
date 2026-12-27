@@ -199,14 +199,20 @@ install_box64() {
 		fi
 		src=$BUILD_ROOT/box64-$BOX64_COMMIT
 		[ -f "$src/CMakeLists.txt" ] || fail "Box64 源码目录不完整"
+		# musl 上 Box64 还需要 glibc 扩展的独立实现库：argp / ucontext / fts /
+		# error() / obstack 以及 curses（与上游 Alpine musl CI 一致）。
 		if ! apk add --virtual .win95-box64-build \
-			build-base cmake python3 linux-headers >>"$LOG" 2>&1; then
+			build-base cmake python3 linux-headers \
+			argp-standalone libucontext-dev musl-fts-dev \
+			musl-legacy-error musl-obstack-dev libncursesw >>"$LOG" 2>&1; then
 			fail "Box64 临时编译依赖安装失败"
 		fi
 		BUILD_DEPS=1
 		# CMake 4 移除了对 cmake_minimum_required(<3.5) 的兼容，旧版 Box64 会配置失败，
 		# 这里显式放开策略下限；同时放宽 GCC 14/15 把隐式声明等默认当错误的限制。
-		cmake_flags="-DARM_DYNAREC=ON -DNOGIT=1 -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=/usr/local"
+		# CI=ON 使用源码包内已生成好的 wrapper 文件（与上游 musl CI 一致），
+		# 避免较新的 Python 3.14 重新生成 wrapper 时引入额外变数。
+		cmake_flags="-DARM_DYNAREC=ON -DNOGIT=1 -DCI=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=/usr/local"
 		box64_cflags="-Wno-error -Wno-error=implicit-function-declaration -Wno-error=int-conversion -Wno-error=incompatible-pointer-types"
 		if ! cmake -S "$src" -B "$BUILD_ROOT/build" $cmake_flags \
 			-DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_C_FLAGS="$box64_cflags" >>"$LOG" 2>&1; then

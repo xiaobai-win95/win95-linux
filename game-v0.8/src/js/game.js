@@ -1,4 +1,4 @@
-/* MC龙之崛起 v0.7 — 游戏主控制器：上帝视角、道路连通、目标🎯、居民需求、奇迹、案件、暂停/菜单、存档读档、棉绵与房屋升级、联机 */
+/* MC龙之崛起 v0.8 — 游戏主控制器：上帝视角、道路连通、目标🎯、居民需求、奇迹、案件、暂停/菜单、无限存档、棉绵与房屋升级、联机共建/互访、外贸建交、洞穴探险、钓鱼老头 */
 (function (global) {
   'use strict';
   const T = global.THREE;
@@ -19,21 +19,49 @@
     { id: 'heavy', name: '重税', mult: 1.4, happy: -0.18, desc: '苛捐杂税，收入 ×1.4，但满足度 -18%' }
   ];
 
-  const SAVE_KEY = 'mcdragonrising.v0.7.save';
+  // v0.8：无限存档 —— 每个存档独立 key（mcdragonrising.v0.8.save.<id>），索引记在 .saves 里，永不覆盖旧存档
+  const SAVE_PREFIX = 'mcdragonrising.v0.8.save.';
+  const SAVE_INDEX_KEY = 'mcdragonrising.v0.8.saves';
+  const LEGACY_SAVE_KEY = 'mcdragonrising.v0.7.save';
+  const LEGACY_SLOT_PREFIX = 'mcdragonrising.v0.7.slot.';
+  const LEGACY_SLOT_COUNT = 3;
   const LEGACY_KEYS = ['mcdragonrising.v0.6.save', 'mcdragonrising.v0.5.save'];
-  const SLOT_PREFIX = 'mcdragonrising.v0.7.slot.';
   const LEGACY_SLOT_PREFIXES = ['mcdragonrising.v0.6.slot.', 'mcdragonrising.v0.5.slot.'];
-  const SLOT_COUNT = 3;
-  const PLAYER_KEY = 'mcdragonrising.v0.7.player';
+  const PLAYER_KEY = 'mcdragonrising.v0.8.player';
+  const AUTO_SAVE_INTERVAL = 3000;        // 自动存档：每 3 秒新建一个存档（不覆盖）
   const MIANMIAN_COST = 100;
   const MIANMIAN_MAX = 10;                 // 默认每张舆图棉绵上限（只）；0 表示不限
   const MIANMIAN_MAX_PRESETS = [10, 20, 50, 100]; // 菜单里可选的上限档位（另有“不限”）
   const MIANMIAN_LUCKY_RATE = 0.1;
-  const SETTINGS_KEY = 'mcdragonrising.v0.7.settings';
+  const SETTINGS_KEY = 'mcdragonrising.v0.8.settings';
   const HOUSE_MAX_LEVEL = 3;
   const HOUSE_POP = [0, 4, 6, 8];
   const HOUSE_UPGRADE_COST = [0, 0, 120, 260];
   const SHICHEN = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
+
+  // v0.8：物资产出建筑 → 库存物资（每秒产量）
+  const GOODS_PRODUCTION = {
+    farm: { good: 'grain', rate: 0.5 },
+    lumbermill: { good: 'wood', rate: 0.5 },
+    coalmine: { good: 'coal', rate: 0.4 },
+    ironmine: { good: 'iron', rate: 0.3 },
+    clothier: { good: 'cloth', rate: 0.35 }
+  };
+  const GOODS_NAMES = { grain: '粮食', wood: '木材', stone: '石料', cloth: '布匹', fish: '鱼干', coal: '煤', iron: '铁', gem: '钻石' };
+
+  // v0.8：外贸诸城（送礼可提升关系，关系足够即有机会建交；建交后商队会来贸易站）
+  const FOREIGN_CITIES = [
+    { id: 'luoyang', name: '东都洛阳', specialty: 'cloth', likes: ['cloth', 'grain'], desc: '牡丹花城，喜爱绫罗绸缎与五谷' },
+    { id: 'jinling', name: '金陵', specialty: 'fish', likes: ['fish', 'wood'], desc: '江南佳丽地，嗜食鱼干、好木料' },
+    { id: 'dali', name: '大理', specialty: 'iron', likes: ['iron', 'coal'], desc: '苍山洱海，矿产丰饶，喜铁与煤' },
+    { id: 'xiyu', name: '西域龟兹', specialty: 'gem', likes: ['gem', 'cloth'], desc: '丝路重镇，珍爱宝石与锦缎' },
+    { id: 'quanzhou', name: '泉州', specialty: 'wood', likes: ['wood', 'fish'], desc: '海上丝路起点，好木材与海味' }
+  ];
+  const CAVE_COOLDOWN = 25;               // 每次派队探索洞穴后的冷却（秒）
+  const CAVE_TEAM_COST = 20;              // 每次派队花费银两
+  const FISH_INTERVAL = 25;               // 河边钓鱼老头送鱼干间隔（秒）
+  const CARAVAN_INTERVAL = 40;            // 建交商队到访间隔（秒）
+  const CARAVAN_TTL = 75;                 // 商队停留时间（秒）
 
   // 随机事件表
   const EVENTS = [
@@ -120,7 +148,8 @@
     this.victory = false;
     this.hadPop = false;
     this.playerName = '';
-    this.inventory = { grain: 12, wood: 10, stone: 8, cloth: 5, fish: 4 };
+    this.inventory = { grain: 12, wood: 10, stone: 8, cloth: 5, fish: 4, coal: 0, iron: 0, gem: 0 };
+    this.goodAcc = {};              // v0.8：物资产出的小数累加器
     this.tradeOffers = [];
     this._goalSig = '';
     this._needSig = '';
@@ -135,8 +164,30 @@
     this.MIANMIAN_LUCKY_RATE = MIANMIAN_LUCKY_RATE;
     this.HOUSE_MAX_LEVEL = HOUSE_MAX_LEVEL;
     this.mianmianLimit = MIANMIAN_MAX;      // 玩家可调：每图棉绵上限，0 = 不限
+    // v0.8：存档 / 自动存档开关
+    this.autoSaveEnabled = true;            // 自动存档开关（每 3 秒新建一个存档）
+    this.currentSaveId = null;              // 当前读取的存档 id
+    this._autoSaveAt = Date.now();
+    this._dirty = false;
+    // v0.8：外贸建交 / 商队 / 洞穴探险 / 钓鱼老头
+    this.diplomacy = {};                    // cityId -> { relation, established, gifts }
+    this.caravans = [];                     // 来访商队 [{ id, cityId, cityName, good, count, wantSilver, ttl }]
+    this.caveRuns = {};                     // 'mapId:idx' -> 剩余冷却秒数
+    this.fishTimer = FISH_INTERVAL;
+    this.caravanTimer = 20;
+    this.visit = null;                      // 联机互访状态 { hostName, hostId, active, canHelp, pendingHelp, own }
+    this.helpRequests = [];                 // 收到的协助建造请求 [{ id, name }]
+    this._initDiplomacy();
     this.loadSettings();
   }
+
+  // v0.8：初始化外贸诸城状态
+  Game.prototype._initDiplomacy = function () {
+    const self = this;
+    FOREIGN_CITIES.forEach(function (c) {
+      if (!self.diplomacy[c.id]) self.diplomacy[c.id] = { relation: 0, established: false, gifts: 0 };
+    });
+  };
 
   /* ---------- 初始化 ---------- */
   Game.prototype.init = function () {
@@ -156,6 +207,7 @@
       const run = function () {
         try {
           self.world.loadMap(self.currentMapId, self.mapData(self.currentMapId), function (id) { return self.isUnlocked(id); });
+          self.world.onMianmianCaught = function (entry) { self.onMianmianCaught(entry); };
           self.refreshNpcPortals();
           self.recomputeConnectivity(self.currentMapId, false);
           self.ui = new UI(self);
@@ -176,12 +228,12 @@
           self.updateCamera(0);
           self.world.setSunTarget(self.camTarget.x, self.camTarget.z);
           self.hideLoading();
-          self.log('欢迎来到 MC龙之崛起 v0.7（上帝视角）', 'good');
+          self.log('欢迎来到 MC龙之崛起 v0.8（上帝视角）', 'good');
           self.log('先选「道路」拖拽铺路，再选建筑放在道路旁才会产出银两', 'info');
           self.log('点击传送门可前往其他舆图，每座传送门需 750 两解锁', 'info');
-          self.log('右上「存档」可随时存档读档；城中会不时送来突发任务', 'info');
-          self.log('新：点击棉绵可以拍它（受惊会跑，还可能掉银两）；营造面板花 100 两可添一只棉绵', 'info');
-          self.log('新：点击民居可查看升级条件并升级房屋；联机断线后会自动重连', 'info');
+          self.log('右上「存档」可随时新建/读取/复制/删除存档；自动存档每 3 秒新建一个，不再覆盖', 'info');
+          self.log('新：伐木场/煤矿厂/铁矿厂/布庄产出物资，洞穴探险可寻钻石，外贸建交后商队来访贸易站', 'info');
+          self.log('新：点击棉绵可以拍它（可放在道路上）；联机支持共建城市与互访协助（需同意）', 'info');
           self.autoCheckOTA();
           requestAnimationFrame(function (t) { self.loop(t); });
         } catch (e) {
@@ -201,7 +253,7 @@
 
   Game.prototype.hideLoading = function () {
     window.__MC_READY = true;
-    console.log('[MC龙之崛起] v0.7 初始化完成，3D 场景已就绪。');
+    console.log('[MC龙之崛起] v0.8 初始化完成，3D 场景已就绪。');
     const l = document.getElementById('loading');
     if (!l) return;
     setTimeout(function () { l.classList.add('hide'); }, 200);
@@ -211,7 +263,7 @@
   /* ---------- 存档 / 读档 ---------- */
   Game.prototype.snapshot = function () {
     return {
-      v: 7, savedAt: Date.now(),
+      v: 8, savedAt: Date.now(),
       silver: this.silver,
       unlocked: JSON.parse(JSON.stringify(this.unlocked)),
       mapsData: JSON.parse(JSON.stringify(this.mapsData)),
@@ -228,43 +280,18 @@
       tax: this.tax, paused: this.paused, victory: this.victory, gameOver: this.gameOver,
       playerName: this.playerName,
       inventory: JSON.parse(JSON.stringify(this.inventory || {})),
+      goodAcc: JSON.parse(JSON.stringify(this.goodAcc || {})),
       tradeOffers: (this.tradeOffers || []).slice(0, 12),
       mianmianHits: this.mianmianHits || 0,
-      mianmianLuckyHits: this.mianmianLuckyHits || 0
+      mianmianLuckyHits: this.mianmianLuckyHits || 0,
+      diplomacy: JSON.parse(JSON.stringify(this.diplomacy || {})),
+      caravans: JSON.parse(JSON.stringify(this.caravans || [])),
+      caveRuns: JSON.parse(JSON.stringify(this.caveRuns || {}))
     };
   };
+  // v0.8：所有玩法操作只标记“有改动”，真正写盘由自动存档（每 3 秒新建一个存档）或玩家手动保存完成
   Game.prototype.save = function () {
-    try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(this.snapshot()));
-      this._lastSave = Date.now();
-    } catch (e) {}
-  };
-  // 兼容旧版自动存档：v0.6 完整迁移；v0.5 仅恢复银两/解锁/布局
-  Game.prototype.load = function () {
-    try {
-      const raw = localStorage.getItem(SAVE_KEY);
-      if (raw) {
-        const d = JSON.parse(raw);
-        this.applySnapshot(d, true);
-        return;
-      }
-      for (let i = 0; i < LEGACY_KEYS.length; i++) {
-        const old = localStorage.getItem(LEGACY_KEYS[i]);
-        if (!old) continue;
-        const d = JSON.parse(old);
-        if (d && d.mapsData && typeof d.mapsData === 'object' && (d.v >= 6 || d.goals || d.inventory)) {
-          // v0.6 存档：布局、银两、解锁、目标、需求、税收、案件、库存全部迁移
-          this.applySnapshot(d, true);
-          return;
-        }
-        if (typeof d.silver === 'number') this.silver = d.silver;
-        if (d.unlocked) this.unlocked = d.unlocked;
-        if (d.mapsData) this.mapsData = d.mapsData;
-        if (d.currentMapId && Maps.get(d.currentMapId).id === d.currentMapId) this.currentMapId = d.currentMapId;
-        if (!this.unlocked.jiangnan) this.unlocked.jiangnan = true;
-        return;
-      }
-    } catch (e) {}
+    this._dirty = true;
   };
   // 将一份存档数据应用到当前游戏；boot=true 时仅恢复数据（世界由 init 随后加载）
   Game.prototype.applySnapshot = function (d, boot) {
@@ -277,6 +304,15 @@
     }
     this.unlocked.jiangnan = true;
     this.mapsData = JSON.parse(JSON.stringify(d.mapsData));
+    // v0.8：兼容旧存档 —— 奇迹建筑缺少 done 字段时按施工剩余时间补齐，避免误判为“未建成”
+    Object.keys(this.mapsData).forEach(function (mid) {
+      const md = self.mapsData[mid];
+      if (!md || !Array.isArray(md.buildings)) return;
+      md.buildings.forEach(function (b) {
+        const def = b && B.get(b.type);
+        if (def && def.wonder && b.done === undefined) b.done = !(b.buildLeft > 0);
+      });
+    });
     this.currentMapId = (d.currentMapId && Maps.get(d.currentMapId).id === d.currentMapId) ? d.currentMapId : Maps.start;
     this.elapsed = (typeof d.elapsed === 'number' && isFinite(d.elapsed)) ? Math.max(0, d.elapsed) : 0;
     this.mods = [];
@@ -324,6 +360,36 @@
     this.tradeOffers = Array.isArray(d.tradeOffers) ? d.tradeOffers.slice(0, 12) : [];
     this.mianmianHits = (typeof d.mianmianHits === 'number' && isFinite(d.mianmianHits)) ? Math.max(0, Math.floor(d.mianmianHits)) : 0;
     this.mianmianLuckyHits = (typeof d.mianmianLuckyHits === 'number' && isFinite(d.mianmianLuckyHits)) ? Math.max(0, Math.floor(d.mianmianLuckyHits)) : 0;
+    // v0.8：外贸 / 商队 / 洞穴 / 物资累加器
+    this.diplomacy = {};
+    this._initDiplomacy();
+    if (d.diplomacy && typeof d.diplomacy === 'object') {
+      Object.keys(d.diplomacy).forEach(function (cid) {
+        const src = d.diplomacy[cid];
+        if (!src || typeof src !== 'object') return;
+        const cur = self.diplomacy[cid] || (self.diplomacy[cid] = { relation: 0, established: false, gifts: 0 });
+        cur.relation = (typeof src.relation === 'number' && isFinite(src.relation)) ? Math.max(0, Math.min(100, Math.floor(src.relation))) : 0;
+        cur.established = !!src.established;
+        cur.gifts = (typeof src.gifts === 'number' && isFinite(src.gifts)) ? Math.max(0, Math.floor(src.gifts)) : 0;
+      });
+    }
+    this.caravans = Array.isArray(d.caravans) ? d.caravans.filter(function (c) { return c && c.cityId && c.good; }).slice(0, 8) : [];
+    this.caveRuns = {};
+    if (d.caveRuns && typeof d.caveRuns === 'object') {
+      Object.keys(d.caveRuns).forEach(function (k) {
+        const v = Number(d.caveRuns[k]);
+        if (Number.isFinite(v) && v > 0) self.caveRuns[k] = v;
+      });
+    }
+    this.goodAcc = {};
+    if (d.goodAcc && typeof d.goodAcc === 'object') {
+      Object.keys(d.goodAcc).forEach(function (k) {
+        const v = Number(d.goodAcc[k]);
+        if (Number.isFinite(v) && v > 0) self.goodAcc[k] = v;
+      });
+    }
+    this.fishTimer = FISH_INTERVAL;
+    this.caravanTimer = CARAVAN_INTERVAL;
     this.travelers = {};
     this.hadPop = this.rawPop() > 0;
     if (this.playerName) this.net.name = this.playerName;
@@ -363,74 +429,252 @@
     }
     return true;
   };
-  Game.prototype.slotKey = function (i) { return SLOT_PREFIX + i; };
-  Game.prototype.readSlot = function (i) {
+  /* ---------- v0.8：无限存档系统（localStorage 独立 key，永不覆盖） ---------- */
+  Game.prototype.saveKey = function (id) { return SAVE_PREFIX + id; };
+  Game.prototype.newSaveId = function () {
+    return 'S' + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36);
+  };
+  Game.prototype._stampShort = function (ts) {
+    const d = new Date(ts || Date.now());
+    const pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  };
+  Game.prototype._readSaveIndex = function () {
     try {
-      const raw = localStorage.getItem(this.slotKey(i));
-      if (raw) return JSON.parse(raw);
-      // 兼容读取 v0.6 / v0.5 手动栏位
-      for (let k = 0; k < LEGACY_SLOT_PREFIXES.length; k++) {
-        const old = localStorage.getItem(LEGACY_SLOT_PREFIXES[k] + i);
-        if (old) return JSON.parse(old);
-      }
-      return null;
+      const raw = localStorage.getItem(SAVE_INDEX_KEY);
+      if (!raw) return [];
+      const arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) return [];
+      return arr.filter(function (m) { return m && m.id && m.name; });
+    } catch (e) { return []; }
+  };
+  Game.prototype._writeSaveIndex = function (list) {
+    try { localStorage.setItem(SAVE_INDEX_KEY, JSON.stringify(list)); return true; } catch (e) { return false; }
+  };
+  Game.prototype.listSaves = function () {
+    return this._readSaveIndex().slice().sort(function (a, b) { return (b.savedAt || 0) - (a.savedAt || 0); });
+  };
+  Game.prototype.saveMeta = function (id) {
+    const list = this._readSaveIndex();
+    for (let i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  };
+  Game.prototype.readSave = function (id) {
+    if (!id) return null;
+    try {
+      const raw = localStorage.getItem(this.saveKey(id));
+      return raw ? JSON.parse(raw) : null;
     } catch (e) { return null; }
   };
-  Game.prototype.saveSlot = function (i) {
-    try {
-      localStorage.setItem(this.slotKey(i), JSON.stringify(this.snapshot()));
-      this.log('已存档至「栏位 ' + (i + 1) + '」', 'good');
-      U.toast('已存档至栏位 ' + (i + 1), 'good');
-      if (this.ui) this.ui.renderSlots();
-      return true;
-    } catch (e) {
-      U.toast('存档失败：' + (e && e.message || e), 'warn');
-      return false;
-    }
+  // 把快照摘要写入存档元数据（列表显示用）
+  Game.prototype._fillMeta = function (meta, snap) {
+    const sum = this.slotSummary(snap) || {};
+    meta.silver = sum.silver || 0;
+    meta.mapName = sum.mapName || '';
+    meta.day = sum.day || 1;
+    meta.buildings = sum.buildings || 0;
+    meta.roads = sum.roads || 0;
+    meta.bridges = sum.bridges || 0;
+    meta.unlocked = sum.unlocked || 1;
+    meta.mianmians = sum.mianmians || 0;
+    return meta;
   };
-  Game.prototype.loadSlot = function (i) {
-    const d = this.readSlot(i);
-    if (!d) { U.toast('该栏位为空', 'warn'); return false; }
-    if (!this.applySnapshot(d, false)) { U.toast('存档损坏，无法读取', 'warn'); return false; }
-    this.log('已读取「栏位 ' + (i + 1) + '」存档', 'good');
-    U.toast('已读取栏位 ' + (i + 1) + ' 的存档', 'good');
-    this.save();
+  // 本地存储满时，仅清理最旧的“自动存档”（手动存档永不删除），保证新存档能写入
+  Game.prototype._pruneOldAutoSaves = function (protectId) {
+    const list = this._readSaveIndex();
+    const autos = list.filter(function (m) { return m.auto && m.id !== protectId; }).sort(function (a, b) { return (a.savedAt || 0) - (b.savedAt || 0); });
+    if (!autos.length) return 0;
+    const victim = autos[0];
+    try { localStorage.removeItem(this.saveKey(victim.id)); } catch (e) {}
+    this._writeSaveIndex(list.filter(function (m) { return m.id !== victim.id; }));
+    return 1;
+  };
+  Game.prototype._storeSave = function (meta, snap) {
+    const raw = JSON.stringify(snap);
+    let ok = false;
+    for (let attempt = 0; attempt < 60; attempt++) {
+      try { localStorage.setItem(this.saveKey(meta.id), raw); ok = true; break; }
+      catch (e) { if (!this._pruneOldAutoSaves(meta.id)) break; }
+    }
+    if (!ok) return false;
+    const list = this._readSaveIndex().filter(function (m) { return m.id !== meta.id; });
+    list.push(meta);
+    if (!this._writeSaveIndex(list)) {
+      for (let i = 0; i < 30 && !this._writeSaveIndex(list); i++) this._pruneOldAutoSaves(meta.id);
+    }
     return true;
   };
-  Game.prototype.loadAutoSave = function () {
-    try {
-      const raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) { U.toast('尚无自动存档', 'warn'); return false; }
-      if (!this.applySnapshot(JSON.parse(raw), false)) { U.toast('自动存档损坏，无法读取', 'warn'); return false; }
-      this.log('已读取自动存档', 'good');
-      U.toast('已读取自动存档', 'good');
-      this.save();
-      return true;
-    } catch (e) { U.toast('读取自动存档失败', 'warn'); return false; }
+  // 新建一个存档（永不覆盖已有存档）；name 为空时按“手动存档/自动存档 + 时间”自动命名
+  Game.prototype.createSave = function (name, opts) {
+    opts = opts || {};
+    const now = Date.now();
+    const auto = !!opts.auto;
+    let nm = String(name || '').trim().slice(0, 40);
+    if (!nm) nm = (auto ? '自动存档 ' : '手动存档 ') + this._stampShort(now);
+    const used = {};
+    this._readSaveIndex().forEach(function (m) { used[m.name] = true; });
+    let base = nm, n = 2;
+    while (used[nm]) { nm = base + ' #' + (n++); }
+    const snap = this.snapshot();
+    snap.name = nm;
+    const meta = { id: this.newSaveId(), name: nm, savedAt: now, auto: auto };
+    this._fillMeta(meta, snap);
+    if (!this._storeSave(meta, snap)) return null;
+    return meta;
   };
-  Game.prototype.deleteSlot = function (i) {
-    try { localStorage.removeItem(this.slotKey(i)); } catch (e) {}
-    this.log('已删除「栏位 ' + (i + 1) + '」存档', 'info');
-    if (this.ui) this.ui.renderSlots();
+  // 玩家点「保存」：新建一个存档并设为当前存档
+  Game.prototype.saveNew = function (name) {
+    const meta = this.createSave(name, { auto: false });
+    if (!meta) { U.toast('存档失败：本地存储空间不足，可删除部分旧存档后重试', 'warn'); return null; }
+    this.currentSaveId = meta.id;
+    this._lastSaveId = meta.id;
+    this._dirty = false;
+    this._autoSaveAt = Date.now();
+    this.saveSettings();
+    this.log('已新建存档「' + meta.name + '」', 'good');
+    U.toast('已新建存档「' + meta.name + '」', 'good');
+    if (this.ui && this.ui.renderSlots) this.ui.renderSlots();
+    return meta;
+  };
+  Game.prototype.loadSave = function (id) {
+    const d = this.readSave(id);
+    if (!d) { U.toast('该存档不存在或已损坏', 'warn'); return false; }
+    if (!this.applySnapshot(d, false)) { U.toast('存档损坏，无法读取', 'warn'); return false; }
+    const meta = this.saveMeta(id);
+    this.currentSaveId = id;
+    this._lastSaveId = id;
+    this._autoSaveAt = Date.now();
+    this._dirty = false;
+    this.saveSettings();
+    const nm = meta ? meta.name : '存档';
+    this.log('已读取存档「' + nm + '」', 'good');
+    U.toast('已读取存档「' + nm + '」', 'good');
+    if (this.ui && this.ui.renderSlots) this.ui.renderSlots();
+    return true;
+  };
+  // 复制存档：新增一份独立副本，原存档保持不变
+  Game.prototype.duplicateSave = function (id) {
+    const d = this.readSave(id);
+    if (!d) { U.toast('要复制的存档不存在', 'warn'); return null; }
+    const meta = this.saveMeta(id);
+    const now = Date.now();
+    let nm = ((meta && meta.name) || '存档') + ' 副本';
+    const used = {};
+    this._readSaveIndex().forEach(function (m) { used[m.name] = true; });
+    let base = nm, n = 2;
+    while (used[nm]) { nm = base + ' #' + (n++); }
+    const copy = JSON.parse(JSON.stringify(d));
+    copy.savedAt = now; copy.name = nm;
+    const nmMeta = { id: this.newSaveId(), name: nm, savedAt: now, auto: false };
+    this._fillMeta(nmMeta, copy);
+    if (!this._storeSave(nmMeta, copy)) { U.toast('复制失败：本地存储空间不足', 'warn'); return null; }
+    this.log('已复制存档「' + ((meta && meta.name) || id) + '」→「' + nm + '」', 'good');
+    U.toast('已新增存档副本「' + nm + '」', 'good');
+    if (this.ui && this.ui.renderSlots) this.ui.renderSlots();
+    return nmMeta;
+  };
+  Game.prototype.deleteSave = function (id) {
+    const meta = this.saveMeta(id);
+    try { localStorage.removeItem(this.saveKey(id)); } catch (e) {}
+    this._writeSaveIndex(this._readSaveIndex().filter(function (m) { return m.id !== id; }));
+    if (this.currentSaveId === id) this.currentSaveId = null;
+    this.log('已删除存档「' + (meta ? meta.name : id) + '」', 'info');
+    if (this.ui && this.ui.renderSlots) this.ui.renderSlots();
+    return true;
+  };
+  // 自动存档开关
+  Game.prototype.setAutoSave = function (on, silent) {
+    this.autoSaveEnabled = !!on;
+    this._autoSaveAt = Date.now();
+    if (!silent) {
+      this.saveSettings();
+      const txt = this.autoSaveEnabled ? '自动存档已开启：每 3 秒新建一个存档（不覆盖旧存档）' : '自动存档已关闭：改为手动存档，点「存档」新建存档';
+      this.log(txt, 'info');
+      if (U.toast) U.toast(txt);
+      if (this.ui && this.ui.syncAutoSave) this.ui.syncAutoSave();
+    }
+    return this.autoSaveEnabled;
+  };
+  // 主循环每帧调用：自动存档开启时每 3 秒新建一个存档
+  Game.prototype.autoSaveTick = function (now) {
+    now = now || Date.now();
+    if (!this.autoSaveEnabled) { this._autoSaveAt = now; return null; }
+    if (this.paused || this.gameOver) { this._autoSaveAt = now; return null; }
+    if (now - this._autoSaveAt < AUTO_SAVE_INTERVAL) return null;
+    this._autoSaveAt = now;
+    const meta = this.createSave('', { auto: true });
+    if (!meta) {
+      if (!this._autoWarned) {
+        this._autoWarned = true;
+        this.log('自动存档失败：本地存储空间不足（可在存档面板删除旧存档，或关闭自动存档改为手动存档）', 'warn');
+      }
+      return null;
+    }
+    this._autoWarned = false;
+    this._dirty = false;
+    if (this.ui && this.ui.renderSlots && this.ui.$ && this.ui.$('dlg-save') && this.ui.$('dlg-save').style.display !== 'none') this.ui.renderSlots();
+    return meta;
+  };
+  // 把旧版（v0.5/v0.6/v0.7）的自动存档与栏位迁移为 v0.8 的独立存档（仅在尚无 v0.8 存档时执行一次，不删除旧数据）
+  Game.prototype._migrateLegacySaves = function () {
+    try {
+      if (this._readSaveIndex().length) return 0;
+      let n = 0;
+      const self = this;
+      const add = function (raw, name, auto) {
+        if (!raw) return;
+        let d; try { d = JSON.parse(raw); } catch (e) { return; }
+        if (!d || typeof d !== 'object' || !d.mapsData) return;
+        const ts = (typeof d.savedAt === 'number' && d.savedAt > 0) ? d.savedAt : Date.now();
+        d.name = name;
+        const meta = { id: self.newSaveId(), name: name, savedAt: ts, auto: !!auto };
+        self._fillMeta(meta, d);
+        if (self._storeSave(meta, d)) n++;
+      };
+      add(localStorage.getItem(LEGACY_SAVE_KEY), 'v0.7 自动存档', true);
+      for (let i = 0; i < LEGACY_SLOT_COUNT; i++) add(localStorage.getItem(LEGACY_SLOT_PREFIX + i), 'v0.7 栏位 ' + (i + 1), false);
+      const legacyNames = ['v0.6', 'v0.5'];
+      for (let k = 0; k < LEGACY_KEYS.length; k++) add(localStorage.getItem(LEGACY_KEYS[k]), legacyNames[k] + ' 自动存档', true);
+      for (let k = 0; k < LEGACY_SLOT_PREFIXES.length; k++) {
+        for (let i = 0; i < LEGACY_SLOT_COUNT; i++) add(localStorage.getItem(LEGACY_SLOT_PREFIXES[k] + i), legacyNames[k] + ' 栏位 ' + (i + 1), false);
+      }
+      return n;
+    } catch (e) { return 0; }
+  };
+  // 启动时读档：优先上次读取/保存的存档，其次最新存档；没有存档则新开一局
+  Game.prototype.load = function () {
+    try {
+      this._migrateLegacySaves();
+      const list = this.listSaves();
+      if (!list.length) return;
+      let target = null;
+      const last = this._lastSaveId || this.currentSaveId;
+      if (last) target = list.find(function (m) { return m.id === last; }) || null;
+      if (!target) target = list[0];
+      const d = this.readSave(target.id);
+      if (d && this.applySnapshot(d, true)) {
+        this.currentSaveId = target.id;
+        this._lastSaveId = target.id;
+      }
+    } catch (e) {}
   };
   Game.prototype.slotSummary = function (d) {
     if (!d || typeof d !== 'object') return null;
     const map = Maps.get(d.currentMapId);
-    let bCount = 0, rCount = 0, brCount = 0;
+    let bCount = 0, rCount = 0, brCount = 0, mmCount = 0;
     Object.keys(d.mapsData || {}).forEach(function (k) {
       const m = d.mapsData[k] || {};
       bCount += (m.buildings || []).length;
       rCount += (m.roads || []).length;
       brCount += (m.bridges || []).length;
+      if (Array.isArray(m.mianmians)) mmCount += m.mianmians.length;
     });
     return {
       savedAt: d.savedAt || 0, silver: Math.floor(d.silver || 0), mapName: map ? map.name : '江南水乡',
       day: 1 + Math.floor((d.elapsed || 0) / 60), buildings: bCount, roads: rCount, bridges: brCount,
-      unlocked: Object.keys(d.unlocked || {}).length, quest: d.quest ? d.quest.title : ''
+      unlocked: Object.keys(d.unlocked || {}).length, quest: d.quest ? d.quest.title : '',
+      mianmians: mmCount
     };
-  };
-  Game.prototype.autoSaveSummary = function () {
-    try { const raw = localStorage.getItem(SAVE_KEY); return raw ? this.slotSummary(JSON.parse(raw)) : null; } catch (e) { return null; }
   };
   Game.prototype.exportSaveFile = function () {
     try {
@@ -451,26 +695,48 @@
   Game.prototype.importSaveFile = function (text) {
     try {
       const d = JSON.parse(text);
+      if (!d || typeof d !== 'object' || !d.mapsData) throw new Error('存档内容无效');
       if (!this.applySnapshot(d, false)) throw new Error('存档内容无效');
-      this.log('已导入存档文件', 'good');
-      U.toast('已导入存档', 'good');
-      this.save();
+      // 导入不覆盖任何已有存档：新增一份独立存档
+      const meta = this.createSave((d.name ? d.name + '（导入）' : '导入存档'), { auto: false });
+      if (meta) { this.currentSaveId = meta.id; this._lastSaveId = meta.id; this.saveSettings(); }
+      this.log('已导入存档文件' + (meta ? '，新建存档「' + meta.name + '」' : ''), 'good');
+      U.toast('已导入存档' + (meta ? '「' + meta.name + '」' : ''), 'good');
+      if (this.ui && this.ui.renderSlots) this.ui.renderSlots();
       return true;
     } catch (e) { U.toast('导入失败：' + (e && e.message || e), 'warn'); return false; }
   };
   Game.prototype.exportState = function () {
     return { mapsData: this.mapsData, unlocked: this.unlocked };
   };
+  // 合并地图数据：保留双方已有的棉绵（按 id 去重），避免读入房主布局时把自己的棉绵弄丢
+  Game.prototype._mergeMianmians = function (target, source) {
+    if (!Array.isArray(source)) return;
+    if (!Array.isArray(target.mianmians)) target.mianmians = [];
+    source.forEach(function (r) {
+      if (!r || typeof r.x !== 'number' || typeof r.z !== 'number') return;
+      if (!target.mianmians.some(function (x) { return x && ((r.id && x.id === r.id) || (x.x === r.x && x.z === r.z)); })) {
+        target.mianmians.push(r);
+      }
+    });
+  };
   Game.prototype.importState = function (data) {
     if (!data || !data.mapsData) return;
-    // 仅在本地尚无建造时接受房主同步
+    // 仅在本地尚无建造时接受房主同步（共建城市）；参观模式由 importVisitState 处理
     let hasAny = false;
     Object.keys(this.mapsData).forEach(function (k) {
       const m = this.mapsData[k];
       if ((m.buildings && m.buildings.length) || (m.roads && m.roads.length) || (m.bridges && m.bridges.length)) hasAny = true;
     }.bind(this));
     if (hasAny) return;
-    this.mapsData = data.mapsData;
+    // 记住自己原有的棉绵，合并进房主布局，绝不丢失
+    const own = {};
+    const self = this;
+    Object.keys(this.mapsData).forEach(function (k) { own[k] = (self.mapsData[k] && self.mapsData[k].mianmians) || []; });
+    this.mapsData = JSON.parse(JSON.stringify(data.mapsData));
+    Object.keys(own).forEach(function (k) {
+      if (own[k].length) self._mergeMianmians(self.mapData(k), own[k]);
+    });
     if (data.unlocked) this.unlocked = data.unlocked;
     this._idxCache = {};
     this.world.loadMap(this.currentMapId, this.mapData(this.currentMapId), (id) => this.isUnlocked(id));
@@ -885,28 +1151,62 @@
     conds.push({ ok: this.silver >= needSilver, text: '银两 ≥ ' + needSilver });
     return { max: false, cost: needSilver, conds: conds, can: conds.every(function (c) { return c.ok; }) };
   };
+  // v0.8：奇迹建筑可能建在任意舆图上 —— 跨舆图查找（优先当前舆图），避免“建在别处却提示没建”
+  Game.prototype.findWonder = function (type) {
+    let found = null;
+    Object.keys(this.mapsData).forEach(function (mid) {
+      const rec = (this.mapData(mid).buildings || []).find(function (b) { return b.type === type; });
+      if (!rec) return;
+      if (!found || mid === this.currentMapId) found = { rec: rec, mapId: mid, def: B.get(type) };
+    }.bind(this));
+    return found;
+  };
+  // 兼容旧存档：奇迹建筑没有 done 字段时，按是否仍在施工（buildLeft > 0）判断
+  Game.prototype.wonderIsDone = function (rec) {
+    if (!rec) return false;
+    if (rec.done === false) return false;
+    if (rec.done === true) return true;
+    return !(rec.buildLeft > 0);
+  };
   Game.prototype.upgradeWonder = function (type) {
-    const rec = this.mapData(this.currentMapId).buildings.find(function (b) { return b.type === type && b.done; });
-    if (!rec) { U.toast('本舆图尚未建成此奇迹', 'warn'); return false; }
+    const hit = this.findWonder(type);
+    const def = B.get(type);
+    if (!hit) { U.toast('尚未建造「' + (def ? def.name : type) + '」', 'warn'); return false; }
+    const rec = hit.rec;
+    if (!this.wonderIsDone(rec)) {
+      U.toast('「' + def.name + '」尚在营造中（还需 ' + Math.ceil(rec.buildLeft || 0) + ' 秒），竣工后才能升级', 'warn');
+      return false;
+    }
+    rec.done = true;
     const info = this.wonderUpgradeInfo(rec);
     if (!info || info.max) { U.toast(info ? info.text : '无法升级', 'warn'); return false; }
     if (!info.can) { U.toast('升级条件未满足', 'warn'); return false; }
     this.silver -= info.cost;
     rec.level = (rec.level || 1) + 1;
-    this.world.refreshBuilding(rec);
-    const def = B.get(type);
+    if (hit.mapId === this.currentMapId) this.world.refreshBuilding(rec);
     this.log('【奇迹升级】「' + def.name + '」升至 ' + rec.level + ' 级，花费 ' + info.cost + ' 两', 'good');
     U.toast(def.name + '升至 ' + rec.level + ' 级！', 'good');
     this.ui.updateStats(); this.ui.renderWonders(); this.save();
     return true;
   };
   Game.prototype.browseWonder = function (type) {
-    const rec = this.mapData(this.currentMapId).buildings.find(function (b) { return b.type === type && b.done; });
-    if (!rec) { U.toast('本舆图尚未建成此奇迹', 'warn'); return false; }
+    const hit = this.findWonder(type);
+    const def = B.get(type);
+    if (!hit) { U.toast('尚未建造「' + (def ? def.name : type) + '」', 'warn'); return false; }
+    const rec = hit.rec;
+    if (!this.wonderIsDone(rec)) {
+      U.toast('「' + def.name + '」尚在营造中（还需 ' + Math.ceil(rec.buildLeft || 0) + ' 秒），竣工后可游览', 'warn');
+      return false;
+    }
+    rec.done = true;
+    if (hit.mapId !== this.currentMapId) {
+      if (!this.isUnlocked(hit.mapId)) { U.toast('该奇迹位于「' + Maps.get(hit.mapId).name + '」，请先解锁该舆图', 'warn'); return false; }
+      this.teleportTo(hit.mapId);
+    }
     this.camTarget.set(rec.x, this.world.terrain.heightAt(rec.x, rec.z) + 2.5, rec.z);
     this.camDist = 20; this.camPitch = 0.48; this.camYaw = 0.55;
     this.updateCamera(0);
-    U.toast('近距离浏览「' + B.get(type).name + '」：拖拽可绕行观赏', 'good');
+    U.toast('近距离浏览「' + def.name + '」：拖拽可绕行观赏', 'good');
     return true;
   };
 
@@ -1158,7 +1458,7 @@
     if (this.selected === 'remove') {
       U.toast('拆除工具：点击建筑/道路/桥梁即可拆除（右键取消）');
     } else if (this.selected === 'mianmian') {
-      U.toast('已选「棉绵」：点击陆地放置（' + MIANMIAN_COST + ' 两/只，' + this.mianmianLimitText() + '）；点击棉绵可拍它，右键取消');
+      U.toast('已选「棉绵」：点击陆地或道路放置（' + MIANMIAN_COST + ' 两/只，' + this.mianmianLimitText() + '）；点击棉绵可拍它，右键取消');
     } else if (this.selected) {
       const def = B.get(this.selected);
       if (def.tile) U.toast('已选「' + def.name + '」：点击或按住拖动铺设（R 旋转不适用，右键取消）');
@@ -1185,6 +1485,7 @@
   /* ---------- 放置 / 拆除 ---------- */
   Game.prototype.attemptPlace = function (mx, mz) {
     if (!this.selected || this.selected === 'remove') return;
+    if (!this.canBuildNow()) { U.toast('正在参观对方城市，需房主同意协助建造后才能动工', 'warn'); return; }
     if (this.selected === 'mianmian') return this.placeMianmian(mx, mz);
     const def = B.get(this.selected);
     const mapId = this.currentMapId;
@@ -1221,6 +1522,7 @@
   };
 
   Game.prototype.placeTile = function (type, cx, cz) {
+    if (!this.canBuildNow()) { if (!this._paintStop) { U.toast('正在参观对方城市，需房主同意协助建造后才能动工', 'warn'); this._paintStop = true; } return false; }
     const mapId = this.currentMapId;
     const def = B.get(type);
     const v = this.validateTile(type, cx, cz, mapId);
@@ -1259,6 +1561,7 @@
 
   Game.prototype.removeHit = function (hit) {
     if (!hit) return;
+    if (!this.canBuildNow()) { U.toast('正在参观对方城市，需房主同意协助建造后才能拆除', 'warn'); return; }
     const mapId = this.currentMapId;
     const d = this.mapData(mapId);
     if (hit.kind === 'building') {
@@ -1303,7 +1606,7 @@
     this.ui.updateStats();
   };
 
-  /* ---------- v0.7：玩家设置（棉绵数量上限） ---------- */
+  /* ---------- 玩家设置（棉绵数量上限、自动存档开关、上次存档） ---------- */
   Game.prototype.mianmianLimitText = function () {
     const n = this.mianmianLimit;
     return (n > 0) ? ('每图至多 ' + n + ' 只') : '每图不限数量';
@@ -1317,10 +1620,18 @@
         const v = Number(s.mianmianLimit);
         if (Number.isFinite(v) && v >= 0) this.mianmianLimit = Math.floor(v);
       }
+      if (s && typeof s.autoSaveEnabled === 'boolean') this.autoSaveEnabled = s.autoSaveEnabled;
+      if (s && s.lastSaveId) this._lastSaveId = String(s.lastSaveId);
     } catch (e) { /* 忽略损坏的设置 */ }
   };
   Game.prototype.saveSettings = function () {
-    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ mianmianLimit: this.mianmianLimit })); } catch (e) {}
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+        mianmianLimit: this.mianmianLimit,
+        autoSaveEnabled: this.autoSaveEnabled,
+        lastSaveId: this.currentSaveId || this._lastSaveId || null
+      }));
+    } catch (e) {}
   };
   // 设置棉绵数量上限：正数为每图最多几只，0 表示不限；玩家设置保存在本地，跨存档生效
   Game.prototype.setMianmianLimit = function (n, silent) {
@@ -1355,8 +1666,7 @@
     if (h > 3.0) return { ok: false, reason: '山石陡峭，棉绵趴不稳', x: x, z: z };
     const key = x + ',' + z;
     if (idx.cells.has(key)) return { ok: false, reason: '此处有建筑', x: x, z: z };
-    if (idx.roads.has(key)) return { ok: false, reason: '此处已有道路', x: x, z: z };
-    if (idx.bridges.has(key)) return { ok: false, reason: '此处已有桥梁', x: x, z: z };
+    // v0.8：棉绵可以趴在道路上（也可以在桥头），不再拒绝道路/桥梁格
     const kos = this.world.keepOuts;
     for (let i = 0; i < kos.length; i++) {
       const k = kos[i];
@@ -1378,6 +1688,7 @@
   };
 
   Game.prototype.placeMianmian = function (mx, mz) {
+    if (!this.canBuildNow()) { U.toast('正在参观对方城市，需房主同意协助建造后才能放置棉绵', 'warn'); return false; }
     const v = this.validateMianmian(mx, mz);
     if (!v.ok) { U.toast(v.reason, 'warn'); return false; }
     const mapId = this.currentMapId;
@@ -1477,6 +1788,7 @@
   };
 
   Game.prototype.upgradeHouse = function (rec) {
+    if (!this.canBuildNow()) { U.toast('正在参观对方城市，需房主同意协助建造后才能升级', 'warn'); return false; }
     const info = this.houseUpgradeInfo(rec);
     if (!info) return false;
     if (info.maxed) { U.toast('这座民居已是最高等级', 'warn'); return false; }
@@ -1513,6 +1825,350 @@
     const hit = this.removeHitAt(cx, cy);
     if (hit && hit.kind === 'building' && hit.rec && hit.rec.type === 'house') return hit.rec;
     return null;
+  };
+
+  /* ---------- v0.8：物资产出、钓鱼老头、洞穴探险、外贸建交、商队 ---------- */
+  // 伐木场/煤矿厂/铁矿厂/布庄/农田按连通状态持续产出物资到库存
+  Game.prototype.tickGoods = function (dt) {
+    const self = this;
+    const counts = {};
+    Object.keys(this.mapsData).forEach(function (mid) {
+      const d = self.mapData(mid);
+      d.buildings.forEach(function (b) {
+        if (!b.on || b.done === false) return;
+        if (GOODS_PRODUCTION[b.type]) counts[b.type] = (counts[b.type] || 0) + (b.level || 1);
+      });
+    });
+    let changed = false;
+    Object.keys(GOODS_PRODUCTION).forEach(function (type) {
+      const n = counts[type] || 0;
+      if (!n) return;
+      const p = GOODS_PRODUCTION[type];
+      const acc = (self.goodAcc[type] || 0) + p.rate * n * dt;
+      const whole = Math.floor(acc);
+      if (whole > 0) {
+        self.inventory[p.good] = (self.inventory[p.good] || 0) + whole;
+        self.goodAcc[type] = acc - whole;
+        changed = true;
+      } else {
+        self.goodAcc[type] = acc;
+      }
+    });
+    if (changed && this.ui) this.ui.updateStats();
+    return changed;
+  };
+  // 河边钓鱼老头定时送来鱼干
+  Game.prototype.tickFishing = function (dt) {
+    if (!this.world || !this.world.fisher) return;
+    this.fishTimer -= dt;
+    if (this.fishTimer > 0) return;
+    this.fishTimer = FISH_INTERVAL;
+    this.inventory.fish = (this.inventory.fish || 0) + 1;
+    this.log('河边的钓鱼老头递来一条晒好的鱼干（鱼干 +1）', 'info');
+    if (this.ui) this.ui.updateStats();
+  };
+  // 棉绵跳进河里被钓鱼老头钓起：从存档数据里移除这只棉绵并给玩家鱼干
+  Game.prototype.onMianmianCaught = function (entry) {
+    if (!entry || !entry.rec) return;
+    const rec = entry.rec;
+    const mapId = this.currentMapId;
+    const d = this.mapData(mapId);
+    if (Array.isArray(d.mianmians)) {
+      let i = d.mianmians.indexOf(rec);
+      if (i < 0) i = d.mianmians.findIndex(function (r) { return r && r.id === rec.id; });
+      if (i >= 0) d.mianmians.splice(i, 1);
+    }
+    this.inventory.fish = (this.inventory.fish || 0) + 2;
+    this.log('棉绵跳进河里戏水，竟被河边的钓鱼老头钓了起来！鱼干 +2', 'event');
+    U.toast('钓鱼老头把跳水的棉绵钓上来了！鱼干 +2', 'good');
+    if (this.ui) this.ui.updateStats();
+    this.save();
+  };
+
+  // 洞穴：当前舆图上的洞穴列表
+  Game.prototype.cavesForMap = function (mapId) {
+    return Maps.caves ? Maps.caves(mapId || this.currentMapId) : [];
+  };
+  Game.prototype.caveStateKey = function (mapId, idx) { return mapId + ':' + idx; };
+  Game.prototype.caveCooldown = function (mapId, idx) {
+    return Math.max(0, this.caveRuns[this.caveStateKey(mapId, idx)] || 0);
+  };
+  Game.prototype.tickCaves = function (dt) {
+    const self = this;
+    Object.keys(this.caveRuns).forEach(function (k) {
+      self.caveRuns[k] -= dt;
+      if (self.caveRuns[k] <= 0) delete self.caveRuns[k];
+    });
+  };
+  // 派出洞穴探险小队：需建有探险营地（且已连通道路），消耗 20 两，冷却 25 秒
+  Game.prototype.dispatchCaveTeam = function (mapId, idx) {
+    mapId = mapId || this.currentMapId;
+    const caves = this.cavesForMap(mapId);
+    const cave = caves[idx];
+    if (!cave) return { ok: false, reason: '此处没有洞穴' };
+    if (!this.hasBuilding('cavepost')) return { ok: false, reason: '需先建造「探险营地」并连通道路，才能派出探险小队' };
+    const cd = this.caveCooldown(mapId, idx);
+    if (cd > 0) return { ok: false, reason: '探险小队尚未归来（还需 ' + Math.ceil(cd) + ' 秒）' };
+    if (this.silver < CAVE_TEAM_COST) return { ok: false, reason: '银两不足，派队需 ' + CAVE_TEAM_COST + ' 两' };
+    this.silver -= CAVE_TEAM_COST;
+    this.caveRuns[this.caveStateKey(mapId, idx)] = CAVE_COOLDOWN;
+    const r = Math.random();
+    let res;
+    if (r < 0.35) {
+      res = { ok: true, outcome: 'nothing', text: '探险小队举着火把深入洞穴，转了一圈却一无所获，只好空手而归。' };
+    } else if (r < 0.82) {
+      const pool = ['wood', 'stone', 'coal', 'iron', 'cloth', 'fish', 'grain'];
+      const good = pool[Math.floor(Math.random() * pool.length)];
+      const count = 3 + Math.floor(Math.random() * 6);
+      this.inventory[good] = (this.inventory[good] || 0) + count;
+      res = { ok: true, outcome: 'goods', good: good, count: count, text: '探险小队在洞穴深处找到' + (GOODS_NAMES[good] || good) + ' ×' + count + '！' };
+    } else {
+      const count = 1 + Math.floor(Math.random() * 3);
+      this.inventory.gem = (this.inventory.gem || 0) + count;
+      res = { ok: true, outcome: 'gem', good: 'gem', count: count, text: '运气爆棚！探险小队在洞穴最深处挖到了钻石 ×' + count + '！' };
+    }
+    this.log('【洞穴探险】' + res.text, res.outcome === 'gem' ? 'good' : 'info');
+    U.toast(res.text, res.outcome === 'gem' ? 'good' : undefined);
+    this.save();
+    if (this.ui) { this.ui.renderCaves && this.ui.renderCaves(); this.ui.updateStats(); }
+    return res;
+  };
+
+  // 外贸：城市状态与送礼
+  Game.prototype.foreignCities = function () { return FOREIGN_CITIES; };
+  Game.prototype.cityState = function (cityId) {
+    if (!this.diplomacy[cityId]) this.diplomacy[cityId] = { relation: 0, established: false, gifts: 0 };
+    return this.diplomacy[cityId];
+  };
+  Game.prototype.establishedCities = function () {
+    const self = this;
+    return FOREIGN_CITIES.filter(function (c) { return self.cityState(c.id).established; });
+  };
+  Game.prototype.giftCity = function (cityId, good, count) {
+    const city = FOREIGN_CITIES.find(function (c) { return c.id === cityId; });
+    if (!city) return { ok: false, reason: '没有这座城市' };
+    const st = this.cityState(cityId);
+    if (st.established) return { ok: false, reason: '已与「' + city.name + '」建交，无需再送礼' };
+    const n = Math.max(1, Math.floor(Number(count) || 1));
+    const gname = GOODS_NAMES[good] || good;
+    if ((this.inventory[good] || 0) < n) return { ok: false, reason: '库存不足，需要 ' + n + ' 份' + gname };
+    this.inventory[good] -= n;
+    const liked = city.likes.indexOf(good) >= 0;
+    const gain = (liked ? 12 : 5) + Math.min(6, Math.floor((n - 1) / 2) * 2);
+    st.gifts = (st.gifts || 0) + 1;
+    st.relation = Math.min(100, st.relation + gain);
+    let established = false;
+    if (st.relation >= 60) {
+      const chance = Math.min(1, (st.relation - 50) / 40);
+      if (Math.random() < chance) { st.established = true; established = true; }
+    }
+    if (established) {
+      this.log('【外贸建交】「' + city.name + '」收下' + gname + ' ×' + n + '，愿与我国通商建交！商队将往来贸易站', 'good');
+      U.toast('与「' + city.name + '」成功建交！', 'good');
+    } else {
+      this.log('【外贸】向「' + city.name + '」赠送' + gname + ' ×' + n + '，关系 +' + gain + '（现 ' + st.relation + '/100）' + (liked ? '，对方甚是喜欢' : ''), 'info');
+      U.toast('「' + city.name + '」关系 +' + gain + '（' + st.relation + '/100）', 'good');
+    }
+    this.save();
+    if (this.ui) { if (this.ui.renderDiplomacy) this.ui.renderDiplomacy(); this.ui.updateStats(); }
+    return { ok: true, relation: st.relation, gain: gain, established: established, liked: liked };
+  };
+  // 送礼（银两）：每 10 两提升 1 点关系
+  Game.prototype.giftSilver = function (cityId, amount) {
+    const city = FOREIGN_CITIES.find(function (c) { return c.id === cityId; });
+    if (!city) return { ok: false, reason: '没有这座城市' };
+    const st = this.cityState(cityId);
+    if (st.established) return { ok: false, reason: '已与「' + city.name + '」建交，无需再送礼' };
+    const amt = Math.max(10, Math.floor(Number(amount) || 10));
+    if (this.silver < amt) return { ok: false, reason: '银两不足，需 ' + amt + ' 两' };
+    this.silver -= amt;
+    const gain = Math.max(1, Math.floor(amt / 10));
+    st.gifts = (st.gifts || 0) + 1;
+    st.relation = Math.min(100, st.relation + gain);
+    let established = false;
+    if (st.relation >= 60) {
+      const chance = Math.min(1, (st.relation - 50) / 40);
+      if (Math.random() < chance) { st.established = true; established = true; }
+    }
+    if (established) {
+      this.log('【外贸建交】「' + city.name + '」收下 ' + amt + ' 两厚礼，愿与我国通商建交！', 'good');
+      U.toast('与「' + city.name + '」成功建交！', 'good');
+    } else {
+      this.log('【外贸】向「' + city.name + '」赠送银两 ' + amt + ' 两，关系 +' + gain + '（现 ' + st.relation + '/100）', 'info');
+      U.toast('「' + city.name + '」关系 +' + gain + '（' + st.relation + '/100）', 'good');
+    }
+    this.save();
+    if (this.ui) { if (this.ui.renderDiplomacy) this.ui.renderDiplomacy(); this.ui.updateStats(); }
+    return { ok: true, relation: st.relation, gain: gain, established: established };
+  };
+  // 建交城市的商队定期抵达贸易站
+  Game.prototype.tickCaravans = function (dt) {
+    for (let i = this.caravans.length - 1; i >= 0; i--) {
+      this.caravans[i].ttl = (this.caravans[i].ttl || 0) - dt;
+      if (this.caravans[i].ttl <= 0) this.caravans.splice(i, 1);
+    }
+    const est = this.establishedCities();
+    if (!est.length || !this.hasBuilding('tradeStation')) { this.caravanTimer = Math.min(this.caravanTimer, 15); return; }
+    this.caravanTimer -= dt;
+    if (this.caravanTimer > 0) return;
+    this.caravanTimer = CARAVAN_INTERVAL;
+    if (this.caravans.length >= 5) return;
+    const city = est[Math.floor(Math.random() * est.length)];
+    const good = city.specialty;
+    const count = 2 + Math.floor(Math.random() * 3);
+    const wantSilver = 10 + count * 6;
+    const cv = {
+      id: 'C' + Date.now() + Math.floor(Math.random() * 1000),
+      cityId: city.id, cityName: city.name, good: good, count: count, wantSilver: wantSilver, ttl: CARAVAN_TTL
+    };
+    this.caravans.push(cv);
+    this.log('【商队】「' + city.name + '」的商队抵达贸易站，带来' + (GOODS_NAMES[good] || good) + ' ×' + count + '，开价 ' + wantSilver + ' 两', 'event');
+    U.toast('「' + city.name + '」商队抵达贸易站！', 'good');
+    if (this.ui && this.ui.renderDiplomacy) this.ui.renderDiplomacy();
+  };
+  Game.prototype.acceptCaravan = function (id) {
+    const i = this.caravans.findIndex(function (c) { return c.id === id; });
+    if (i < 0) return false;
+    const cv = this.caravans[i];
+    if (this.silver < cv.wantSilver) { U.toast('银两不足，需 ' + cv.wantSilver + ' 两', 'warn'); return false; }
+    this.silver -= cv.wantSilver;
+    this.inventory[cv.good] = (this.inventory[cv.good] || 0) + cv.count;
+    this.caravans.splice(i, 1);
+    this.log('【商队】与「' + cv.cityName + '」成交：花费 ' + cv.wantSilver + ' 两，购得' + (GOODS_NAMES[cv.good] || cv.good) + ' ×' + cv.count, 'good');
+    U.toast('与「' + cv.cityName + '」商队成交！', 'good');
+    this.save();
+    if (this.ui) { if (this.ui.renderDiplomacy) this.ui.renderDiplomacy(); this.ui.updateStats(); }
+    return true;
+  };
+
+  /* ---------- v0.8：联机互访与协助建造 ---------- */
+  Game.prototype.canBuildNow = function () {
+    if (this.visit && this.visit.active && !this.visit.canHelp) return false;
+    return true;
+  };
+  // 进入参观模式：暂存自己的城市，载入对方城市（只读；房主同意后可协助建造）
+  Game.prototype.enterVisit = function (hostName, hostId, data) {
+    if (!data || !data.mapsData) return false;
+    if (!this.visit || !this.visit.active) {
+      this.visit = {
+        hostName: hostName || '房主', hostId: hostId || null, active: true, canHelp: false,
+        own: {
+          mapsData: JSON.parse(JSON.stringify(this.mapsData)),
+          unlocked: JSON.parse(JSON.stringify(this.unlocked)),
+          currentMapId: this.currentMapId,
+          silver: this.silver,
+          inventory: JSON.parse(JSON.stringify(this.inventory))
+        }
+      };
+    }
+    this.visit.hostName = hostName || this.visit.hostName;
+    this.visit.active = true;
+    this.mapsData = JSON.parse(JSON.stringify(data.mapsData));
+    if (data.unlocked) this.unlocked = data.unlocked;
+    this._idxCache = {};
+    this.cancelTool();
+    this.world.loadMap(this.currentMapId, this.mapData(this.currentMapId), (id) => this.isUnlocked(id));
+    this.refreshNpcPortals();
+    this.recomputeConnectivity(this.currentMapId, false);
+    this.applyMapView(this.currentMapId, true);
+    this.updateCamera(0);
+    if (this.ui) { this.ui.mapList(); this.ui.updateStats(); if (this.ui.updateVisitBar) this.ui.updateVisitBar(); }
+    this.log('正在参观「' + this.visit.hostName + '」的城市' + (this.visit.canHelp ? '（可协助建造）' : '（只读参观）'), 'info');
+    return true;
+  };
+  Game.prototype.leaveVisit = function (silent) {
+    const v = this.visit;
+    if (!v || !v.active) return false;
+    this.visit = null;
+    this.mapsData = v.own.mapsData;
+    this.unlocked = v.own.unlocked;
+    this.currentMapId = v.own.currentMapId;
+    this._idxCache = {};
+    this.cancelTool();
+    this.world.loadMap(this.currentMapId, this.mapData(this.currentMapId), (id) => this.isUnlocked(id));
+    this.refreshNpcPortals();
+    this.recomputeConnectivity(this.currentMapId, false);
+    this.applyMapView(this.currentMapId, true);
+    this.updateCamera(0);
+    if (this.ui) { this.ui.mapList(); this.ui.updateStats(); if (this.ui.updateVisitBar) this.ui.updateVisitBar(); }
+    if (!silent) this.log('已离开参观，回到自己的城市', 'info');
+    return true;
+  };
+  Game.prototype.requestVisit = function () {
+    if (!this.net.connected) { U.toast('请先联机', 'warn'); return false; }
+    this.net.send({ t: 'visit:request', name: this.net.name });
+    this.log('已发出参观请求，等待房主分享城市…', 'info');
+    U.toast('正在请求参观对方城市…');
+    return true;
+  };
+  Game.prototype.requestHelp = function () {
+    if (!this.net.connected) { U.toast('请先联机', 'warn'); return false; }
+    if (!this.visit || !this.visit.active) { U.toast('请先参观对方的城市，再申请协助建造', 'warn'); return false; }
+    if (this.visit.canHelp) { U.toast('房主已同意你协助建造', 'info'); return true; }
+    this.net.send({ t: 'help:request', name: this.net.name });
+    this.log('已向「' + this.visit.hostName + '」申请协助建造，等待同意…', 'info');
+    U.toast('已申请协助建造，等待房主同意');
+    return true;
+  };
+  Game.prototype.onVisitRequest = function (name, peerId) {
+    // 房主收到参观请求：把自己的城市布局分享给对方（参观默认允许）
+    this.net.send({ t: 'visit:state', to: peerId || null, name: this.net.name, data: this.exportState() });
+    this.log('【联机】' + (name || '访客') + ' 前来参观你的城市', 'info');
+    U.toast((name || '访客') + ' 正在参观你的城市', 'info');
+  };
+  Game.prototype.onVisitState = function (m) {
+    if (!m || !m.data) return;
+    if (m.to && this.net.id && m.to !== this.net.id) return;
+    this.enterVisit(m.name || '房主', m.id || null, m.data);
+    U.toast('正在参观「' + (m.name || '房主') + '」的城市', 'good');
+  };
+  Game.prototype.onHelpRequest = function (name, peerId) {
+    this.helpRequests.push({ name: name || '访客', peerId: peerId || null, at: Date.now() });
+    this.log('【联机】' + (name || '访客') + ' 请求协助建造你的城市', 'event');
+    U.toast((name || '访客') + ' 请求协助建造，请到联机面板处理', 'good');
+    if (this.ui && this.ui.openHelpRequest) this.ui.openHelpRequest();
+  };
+  Game.prototype.answerHelpRequest = function (peerId, accept) {
+    let i = this.helpRequests.findIndex(function (r) { return peerId && r.peerId === peerId; });
+    if (i < 0) i = 0;
+    if (!this.helpRequests.length) return false;
+    const req = this.helpRequests.splice(i, 1)[0];
+    if (accept) {
+      this.net.send({ t: 'help:accept', to: req.peerId, name: this.net.name });
+      this.log('已同意「' + req.name + '」协助建造你的城市', 'good');
+      U.toast('已同意 ' + req.name + ' 协助建造', 'good');
+    } else {
+      this.net.send({ t: 'help:deny', to: req.peerId, name: this.net.name });
+      this.log('已婉拒「' + req.name + '」的协助建造请求', 'info');
+      U.toast('已婉拒 ' + req.name, 'info');
+    }
+    if (this.ui && this.ui.openHelpRequest) this.ui.openHelpRequest();
+    return true;
+  };
+  Game.prototype.revokeHelp = function () {
+    if (this.net.connected) this.net.send({ t: 'help:revoke', name: this.net.name });
+    if (this.visit) this.visit.canHelp = false;
+    this.log('已收回协助建造权限', 'info');
+    if (this.ui && this.ui.updateVisitBar) this.ui.updateVisitBar();
+    return true;
+  };
+  Game.prototype.onHelpAnswer = function (m) {
+    if (m.to && this.net.id && m.to !== this.net.id) return;
+    if (!this.visit || !this.visit.active) return;
+    if (m.t === 'help:accept') {
+      this.visit.canHelp = true;
+      this.log('【联机】「' + (m.name || this.visit.hostName) + '」同意了你的协助建造请求，现在可以帮 TA 建造了', 'good');
+      U.toast('房主同意你协助建造！', 'good');
+    } else if (m.t === 'help:deny') {
+      this.visit.canHelp = false;
+      this.log('【联机】「' + (m.name || this.visit.hostName) + '」婉拒了协助建造请求', 'info');
+      U.toast('房主婉拒了协助建造请求', 'warn');
+    } else if (m.t === 'help:revoke') {
+      this.visit.canHelp = false;
+      this.log('【联机】房主收回了协助建造权限', 'warn');
+      U.toast('房主收回了协助建造权限', 'warn');
+    }
+    if (this.ui && this.ui.updateVisitBar) this.ui.updateVisitBar();
   };
 
   /* ---------- 传送 / 解锁 ---------- */
@@ -1580,8 +2236,16 @@
   /* ---------- 联机回调 ---------- */
   Game.prototype.onNetworkChange = function (connected, reconnected) {
     if (this.ui) this.ui.updateStats();
-    if (connected) this.log(reconnected ? '已重新连接联机服务器，继续与其他东家同步营造' : '已连接联机服务器，可与其他东家聊天、同步营造', 'info');
-    else if (this.net && this.net.reconnecting) this.log('与联机服务器断开连接，正在自动重连…', 'warn');
+    if (connected) {
+      this.log(reconnected ? '已重新连接联机服务器，继续与其他东家同步营造' : '已连接联机服务器，可与其他东家聊天、共建城市或互访参观', 'info');
+      // v0.8：以「互访参观」模式加入时，连上即发出参观请求
+      if (!this.net.isHost && this.netMode === 'visit') this.requestVisit();
+    } else {
+      if (this.visit && this.visit.active) this.leaveVisit(true);
+      this.helpRequests = [];
+      if (this.ui && this.ui.updateVisitBar) this.ui.updateVisitBar();
+      if (this.net && this.net.reconnecting) this.log('与联机服务器断开连接，正在自动重连…', 'warn');
+    }
   };
   Game.prototype.sendChat = function (text) {
     text = String(text || '').trim().slice(0, 120);
@@ -1934,6 +2598,10 @@
     this.net.update(dt);
     if (simDt > 0) {
       this.tickConstruction(simDt);
+      this.tickGoods(simDt);
+      this.tickFishing(simDt);
+      this.tickCaves(simDt);
+      this.tickCaravans(simDt);
       this.cases.update(simDt);
       this.checkGoals();
       if (!this.hadPop && this.rawPop() > 0) this.hadPop = true;
@@ -1948,9 +2616,10 @@
         if (income > 0) this.silver += income * this.accSilver;
         this.accSilver = 0;
         this.ui.updateStats();
-        if (Date.now() - this._lastSave > 6000) this.save();
       }
     }
+    // v0.8：自动存档 —— 开启时每 3 秒新建一个存档（不覆盖旧存档）；关闭时由玩家手动保存
+    this.autoSaveTick();
 
     // 事件计时与增益倒计时
     this.eventTimer -= simDt;

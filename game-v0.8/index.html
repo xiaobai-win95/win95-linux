@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<title>MC龙之崛起 v0.7</title>
+<title>MC龙之崛起 v0.8</title>
 <link rel="stylesheet" href="src/css/style.css">
 </head>
 <body>
@@ -12,7 +12,7 @@
 
   <!-- 顶部状态栏 -->
   <div id="topbar" class="hud">
-    <div class="brand">MC龙之崛起 <span class="ver">v0.7</span></div>
+    <div class="brand">MC龙之崛起 <span class="ver">v0.8</span></div>
     <div class="stat"><span class="ico">银</span><b id="stat-silver">0</b><small>两</small></div>
     <div class="stat"><span class="ico">入</span><b id="stat-income">+0/秒</b></div>
     <div class="stat"><span class="ico">人</span><b id="stat-pop">0</b><small>口</small></div>
@@ -25,6 +25,8 @@
     <button id="btn-menu" class="tb" title="游戏菜单">菜单</button>
     <button id="btn-pause" class="tb" title="暂停 / 继续（P）">暂停</button>
     <button id="btn-save" class="tb" title="存档 / 读档（Ctrl+S）">存档</button>
+    <button id="btn-diplomacy" class="tb" title="外贸建交与商队">外贸</button>
+    <button id="btn-cave" class="tb" title="洞穴探险小队">探险</button>
     <button id="btn-net" class="tb">联机</button>
     <button id="btn-mc" class="tb tb-mc" title="检测本机 Minecraft，选择版本打开">Minecraft</button>
     <button id="btn-help" class="tb">帮助</button>
@@ -117,8 +119,22 @@
         <label>主机地址<input id="net-host" type="text" placeholder="例：192.168.1.10 或 [fe80::1]"></label>
         <label>端口<input id="net-port2" type="number" min="1" max="65535" value="44595"></label>
         <label>你的昵称<input id="net-name2" type="text" maxlength="12" value="侠客"></label>
-        <label>交换会昵称已自动沿用上方昵称</label>
+        <label>联机模式
+          <select id="net-mode">
+            <option value="coop">共建城市（同步建造，一起经营一座城）</option>
+            <option value="visit">互访参观（参观对方城市，可申请协助建造）</option>
+          </select>
+        </label>
         <button class="primary" id="net-connect">连接主机 / 加入交换会</button>
+      </div>
+      <div class="net-extra">
+        <div id="net-peers" class="note">尚未联机</div>
+        <div class="dlg-btns">
+          <button class="sbtn" id="net-visit" title="请房主分享城市布局，进入参观模式">参观对方城市</button>
+          <button class="sbtn" id="net-help" title="在参观对方城市时申请协助建造（需房主同意）">申请协助建造</button>
+          <button class="close" id="net-stop">断开联机</button>
+        </div>
+        <p class="note">共建城市：同步建造/拆除/棉绵，房主布局同步给新加入者。互访参观：进入只读参观，可向房主申请「协助建造」，房主同意后才能动工；房主可随时收回权限。</p>
       </div>
       <button class="close" data-close="dlg-net">关闭</button>
     </div>
@@ -134,7 +150,7 @@
         <h2 class="fang">操作</h2>
         <p class="song">W A S D / 方向键：平移视角。Q / E 或按住左键拖拽：旋转视角。滚轮：缩放。中键拖拽：平移。1-9 或点左侧面板：选择建筑/道路/桥梁/棉绵。移动鼠标可预放置预览，R 旋转朝向（Shift+R 反向），左键放置，右键或 Esc 取消。X：拆除工具（点击建筑/道路/桥梁拆除，返还一半造价）。点击牌坊：前往/解锁舆图。点击棉绵：拍它。点击民居：查看并升级房屋。</p>
         <h2 class="kai">棉绵与打棉绵</h2>
-        <p>每张舆图初始免费趴着一只棉绵；营造面板「特殊」分类里可花 100 两再创建一只（默认每图至多 10 只，可在游戏菜单的「棉绵数量上限」里调整为 10/20/50/100 只、自定义只数或「不限」）。创建时有 1/10 概率出现「幸运棉绵」——额头金斑、头顶金色小星星。点击任意棉绵即可拍它：棉绵受惊会抖毛跳起、冒棉絮并逃到附近，普通棉绵有 55% 概率掉 1~3 两银子，幸运棉绵每次都会疯狂爆出 10~30 两银子。拍打有短暂冷却，暂停时棉绵会打盹。</p>
+        <p>每张舆图初始免费趴着一只棉绵；营造面板「特殊」分类里可花 100 两再创建一只（默认每图至多 10 只，可在游戏菜单的「棉绵数量上限」里调整为 10/20/50/100 只、自定义只数或「不限」）。棉绵可以放在陆地上，也可以趴在道路上。创建时有 1/10 概率出现「幸运棉绵」——额头金斑、头顶金色小星星。点击任意棉绵即可拍它：棉绵受惊会抖毛跳起、冒棉絮并逃到附近，普通棉绵有 55% 概率掉 1~3 两银子，幸运棉绵每次都会疯狂爆出 10~30 两银子。棉绵有时会自己跳进河里戏水，运气不好还会被河边的钓鱼老头钓起来（鱼干 +2）。</p>
         <h2 class="fang">房屋升级</h2>
         <p class="song">点击城里的民居可打开升级面板：1 级民居可住 4 人，升到 2 级可住 6 人（需已连通道路、全城满足度 ≥ 55%、已建水井 ≥ 1，花费 120 两）；升到 3 级可住 8 人（需满足度 ≥ 75%、已建医馆 ≥ 1、已建布庄 ≥ 1，花费 260 两）。升级后民居外观会加盖二层小楼，3 级更会换上绿琉璃瓦金脊与金角。</p>
         <h2 class="kai">道路与桥梁</h2>
@@ -146,17 +162,15 @@
         <h2 class="kai">突发任务</h2>
         <p>城中会不时送来「突发任务」（如安置流民、修桥铺路、屯田备荒、积谷防饥、开辟新图等）。任务会以弹窗告知，接受后显示在右侧「城中任务」面板，含目标进度与倒计时；在限时内完成即可获得赏银，逾期则委托作罢。任务进行中会自动写入自动存档。</p>
         <h2 class="fang">存档与读档</h2>
-        <p class="song">右上「存档」（或 Ctrl+S）可打开存档面板：提供 3 个手动栏位，可保存、读取、删除；另有每 6 秒自动保存的自动存档，下次启动游戏会自动续玩。也可「导出存档文件」备份为 JSON，或「导入存档文件」恢复。</p>
-        <h2 class="kai">目标 🎯、税收与奇迹</h2>
-        <p>右侧「目标 🎯」列出十三项经营目标，完成即奖银，全部完成即获「恭喜达成目标」胜利；若居民全部离世则触发「哦不！」失败结算，可在结算窗「晒一晒」生成战绩图。顶栏可选轻税 / 中税 / 重税：轻税提升满足度，重税提高收入却降低满足度。奇迹建筑（黄鹤楼、紫禁城、颐和园）在「奇迹」分类中营造，耗时良久，竣工后可在奇迹面板「近距离浏览」并满足条件后升级。</p>
-        <h2 class="kai">居民需求与案件</h2>
-        <p>居民需要食、衣、住、行、水、乐六类物资，满足度影响人口上限与进项。挖水井供水、开布庄供衣、建戏台与园林供玩乐。城中会发生案件：苦力怕会在道路上游荡，可花 100 两派出「苦力怕铲除者」；若苦力怕走到小屋、小人开门，就会发生爆炸，房屋被毁。其他案件可在案件簿中点「处理」结案。</p>
-        <h2 class="fang">交换会</h2>
-        <p>联机后打开「菜单 → 交换会」，输入 IP 加入同一房间，即可发布自己多余的物资交换所需物资；对方接受后双方库存即时增减。</p>
+        <p class="song">右上「存档」（或 Ctrl+S）打开存档面板：存档数量没有上限，每个存档独立保存、互不覆盖。点「保存为新存档」新建一个存档（可自定义名称，留空自动命名）；列表中每个存档都有「读取 / 复制 / 删除」按钮——复制会在列表里新增一份独立副本。自动存档开关：开启后每 3 秒自动新建一个存档（不是覆盖旧存档）；关闭后改为手动存档模式，只有你点保存时才写盘。下次启动游戏会自动载入上次读取/保存的存档。也可「导出存档文件」备份为 JSON，或「导入存档文件」——导入会新增一个独立存档，不会覆盖已有存档。旧版 v0.7 的自动存档与栏位会在首次启动时自动迁移为独立存档。</p>
+        <h2 class="kai">物资、外贸建交与商队</h2>
+        <p>伐木场持续产出木材、煤矿厂产出煤、铁矿厂产出铁、布庄产出布匹、农田产出粮食；河边的钓鱼老头会定时送来鱼干。点右上「外贸」打开诸城邦交：给东都洛阳、金陵、大理、西域龟兹、泉州送它们喜爱的物资（标 ★喜爱）或银两，可提升关系；关系 ≥ 60 后每次送礼都有机会成功建交。建交后，只要城里有「贸易站」，商队就会定期来访，花银两即可买下其特产（布匹、鱼干、铁、钻石、木材等）。</p>
+        <h2 class="fang">洞穴探险</h2>
+        <p class="song">每张舆图上有 3 处洞穴（岩山洞口，带「洞穴」木牌）。建造「探险营地」并连通道路后，点右上「探险」可派出探险小队进入洞穴（每次 20 两，25 秒冷却）：可能一无所获，可能找到粮食/木材/石料/煤/铁/布匹/鱼干，运气好还能挖到钻石！</p>
+        <h2 class="fang">联机：共建城市与互访协助</h2>
+        <p class="song">点右上「联机」：一方开房（默认端口 44595，支持 IPv4/IPv6），另一方输入 IP 与端口加入，可选两种模式。①共建城市：同步建造/拆除/棉绵/房屋升级/交换会，新加入者自动同步房主布局（自己的棉绵不会丢）。②互访参观：加入后自动进入对方城市参观（只读），可点「申请协助建造」，房主在弹窗中同意后你才能帮 TA 铺路、建楼、放棉绵；房主可随时收回权限，你也可随时「离开参观」回到自己的城市。联机期间每 10 秒心跳保活，断线自动重连。</p>
         <h2 class="fang">打开 Minecraft</h2>
         <p class="song">点右上「Minecraft」（或菜单 → 打开 Minecraft）可检测本机是否安装了 Minecraft：自动识别 Java 版启动器与游戏目录、已安装的全部版本（如 26.4、26.3、1.21.11 及快照/预览版），以及基岩版。在弹窗的版本列表里选择你想玩的版本，再点「直接启动」即可打开该版本；若该版本缺少客户端或库文件，会先从 Mojang 官方下载并校验。也可以随时打开官方启动器或游戏目录。支持 macOS、Windows 与 Linux。</p>
-        <h2 class="fang">联机</h2>
-        <p class="song">点右上「联机」：一方开房（默认端口 44595，支持 IPv4/IPv6），另一方输入 IP 与端口加入。地址栏可直接粘贴房主显示的整行地址（含 ws:// 与端口），也可只填 IP；同一台电脑测试请填 127.0.0.1。若连接失败，面板会显示原因与排查建议。联机后可聊天、同步建造/拆除、创建棉绵、升级民居、交换物品与同步房主布局。连接期间每 10 秒心跳保活；若房主重启房间或网络瞬断，客户端会自动重连并恢复在线状态，手动断开或退出则不再重连。</p>
       </div>
       <button class="close" data-close="dlg-help">关闭</button>
     </div>
@@ -168,9 +182,9 @@
       <div class="modal-title">关于</div>
       <div class="about-body">
         <h1 class="kai">MC龙之崛起</h1>
-        <p class="fang">版本 v0.7 · 上帝视角 · 目标🎯 · 居民需求 · 奇迹建筑 · 案件 · 暂停菜单 · 存档读档 · 交换会 · 棉绵与打棉绵 · 棉绵上限可调 · 房屋升级 · 自动重连 · 打开 Minecraft</p>
-        <p class="song">一款以 three.js 打造的 3D 中国古代经营沙盒游戏。树木、草地、河流与建材贴图取自本机 Minecraft；含地形起伏、自然河流、预放置预览、桥梁、医馆等二十一种建筑/工具、目标🎯、居民需求、奇迹建筑、案件、暂停菜单、交换会、棉绵与打棉绵、房屋升级、随机事件、突发任务、多栏位存档读档与文件导入导出、游戏日志、聊天框、IP 联机（IPv4/IPv6、心跳保活与断线自动重连），以及「打开 Minecraft」——跨平台检测 Java 版 / 基岩版，按玩家选择的版本启动。</p>
-        <p class="song">为 Windows 95 Linux 26.9 预埋，尚在制作，未至 1.0。</p>
+        <p class="fang">版本 v0.8 · 上帝视角 · 目标🎯 · 居民需求 · 奇迹建筑 · 案件 · 暂停菜单 · 无限存档 · 交换会 · 棉绵与打棉绵 · 棉绵上限可调 · 房屋升级 · 自动重连 · 打开 Minecraft · 外贸建交与商队 · 洞穴探险 · 钓鱼老头 · 联机共建与互访协助</p>
+        <p class="song">一款以 three.js 打造的 3D 中国古代经营沙盒游戏。树木、草地、河流与建材贴图取自本机 Minecraft；含地形起伏、自然河流、预放置预览、桥梁、医馆等二十六种建筑/工具、目标🎯、居民需求、奇迹建筑、案件、暂停菜单、交换会、棉绵与打棉绵、房屋升级、随机事件、突发任务、无限存档（自动存档每 3 秒新建一个，不覆盖旧存档）、游戏日志、聊天框、IP 联机（共建城市 / 互访参观与协助建造）、外贸建交与贸易站商队、伐木场/煤矿厂/铁矿厂/布庄/探险营地、洞穴探险寻钻石、河边钓鱼老头，以及「打开 Minecraft」——跨平台检测 Java 版 / 基岩版，按玩家选择的版本启动。</p>
+        <p class="song">为 Windows 95 Linux 26.10 预埋，尚在制作，未至 1.0。</p>
       </div>
       <button class="close" data-close="dlg-about">关闭</button>
     </div>
@@ -229,20 +243,69 @@
     </div>
   </div>
 
-  <!-- 存档 / 读档 -->
+  <!-- 存档 / 读档（v0.8：无限存档，永不覆盖） -->
   <div id="dlg-save" class="modal" style="display:none">
     <div class="modal-box save-box">
-      <div class="modal-title">存档 · 读档</div>
-      <div id="autosave-row"></div>
-      <div id="slotlist"></div>
+      <div class="modal-title">存档 · 读档 <span id="save-count" class="save-count"></span></div>
+      <div id="save-current" class="note"></div>
+      <div class="save-newbar">
+        <input id="save-name" type="text" maxlength="40" placeholder="新存档名称（可留空自动命名）" autocomplete="off">
+        <button class="primary" id="save-new">保存为新存档</button>
+      </div>
+      <label class="autosave-row" id="autosave-row">
+        <input type="checkbox" id="autosave-toggle" checked>
+        <span id="autosave-state">自动存档：开（每 3 秒新建一个存档，不覆盖旧存档）</span>
+      </label>
+      <div id="slotlist" class="save-list"></div>
       <div class="dlg-btns save-file-btns">
         <button class="close" id="save-export">导出存档文件</button>
         <button class="close" id="save-import-btn">导入存档文件</button>
         <input id="save-import" type="file" accept=".json,application/json" style="display:none">
       </div>
-      <p class="note">每 6 秒自动保存一次，下次启动自动续玩；手动栏位可随时保存/读取/覆盖。</p>
+      <p class="note">每个存档独立保存、互不覆盖：可随时新建、读取、复制、删除。开启自动存档时每 3 秒新建一个自动存档；关闭后改为手动存档（点「保存为新存档」）。</p>
       <button class="close" data-close="dlg-save">关闭</button>
     </div>
+  </div>
+
+  <!-- 外贸建交（v0.8） -->
+  <div id="dlg-diplomacy" class="modal" style="display:none">
+    <div class="modal-box save-box">
+      <div class="modal-title">外贸 · 诸城邦交</div>
+      <div id="diplo-goods" class="goods-row"></div>
+      <div id="citylist" class="city-list"></div>
+      <div class="panel-title" style="margin-top:10px">来访商队 · 贸易站</div>
+      <div id="caravanlist" class="caravan-list"></div>
+      <p class="note">给外国城市送它们喜爱的物资或银两可提升关系；关系 ≥ 60 后每次送礼都有机会建交。建交后，商队会定期来到「贸易站」，可用银两购买其特产（布匹/鱼干/铁/钻石/木材）。</p>
+      <button class="close" data-close="dlg-diplomacy">关闭</button>
+    </div>
+  </div>
+
+  <!-- 洞穴探险（v0.8） -->
+  <div id="dlg-cave" class="modal" style="display:none">
+    <div class="modal-box save-box">
+      <div class="modal-title">洞穴探险小队</div>
+      <div id="cave-tip" class="note"></div>
+      <div id="cavelist" class="cave-list"></div>
+      <p class="note">地图上共有 3 处洞穴（岩山洞口）。派出探险小队（20 两）后：可能一无所获、找到物资，或运气好找到钻石；每处洞穴探索后需等 25 秒小队归来。</p>
+      <button class="close" data-close="dlg-cave">关闭</button>
+    </div>
+  </div>
+
+  <!-- 协助建造请求（v0.8） -->
+  <div id="dlg-help-req" class="modal" style="display:none">
+    <div class="modal-box save-box">
+      <div class="modal-title">协助建造请求</div>
+      <div id="help-req-list"></div>
+      <button class="close" data-close="dlg-help-req">稍后处理</button>
+    </div>
+  </div>
+
+  <!-- 参观浮条（v0.8） -->
+  <div id="visitbar" class="hud" style="display:none">
+    <span id="visit-text"></span>
+    <button class="sbtn load" id="visit-help">申请协助建造</button>
+    <button class="sbtn" id="visit-revoke" style="display:none">收回权限</button>
+    <button class="sbtn" id="visit-leave">离开参观</button>
   </div>
 
   <!-- 游戏菜单 -->
@@ -255,6 +318,8 @@
         <button class="sbtn" id="menu-goals">目标 🎯</button>
         <button class="sbtn" id="menu-tax">税收</button>
         <button class="sbtn" id="menu-save">存档 / 读档</button>
+        <button class="sbtn" id="menu-diplomacy">外贸建交</button>
+        <button class="sbtn" id="menu-cave">洞穴探险</button>
         <button class="sbtn" id="menu-trade">交换会</button>
         <button class="sbtn" id="menu-mc">打开 Minecraft</button>
         <button class="sbtn" id="menu-login">登录</button>

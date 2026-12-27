@@ -1,4 +1,4 @@
-/* MC龙之崛起 v0.7 — Electron 主进程：单独窗口内运行游戏，内置联机中继与 OTA */
+/* MC龙之崛起 v0.8 — Electron 主进程：单独窗口内运行游戏，内置联机中继与 OTA */
 'use strict';
 const { app, BrowserWindow, ipcMain, Menu, shell } = require('electron');
 const path = require('path');
@@ -14,7 +14,7 @@ const relay = createRelay(function (s) { console.log('[MC龙之崛起] ' + s); }
 function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 780, minWidth: 900, minHeight: 600,
-    title: 'MC龙之崛起 v0.7',
+    title: 'MC龙之崛起 v0.8',
     backgroundColor: '#0c0a08',
     icon: path.join(__dirname, 'assets', 'icons', 'icon.png'),
     webPreferences: {
@@ -80,7 +80,7 @@ ipcMain.handle('host:status', async function () {
 });
 ipcMain.handle('sys:platform', async function () { return process.platform; });
 
-/* ---------- 打开 Minecraft（v0.7）：检测本机 Minecraft 并按玩家选择的版本启动 ---------- */
+/* ---------- 打开 Minecraft（v0.8）：检测本机 Minecraft 并按玩家选择的版本启动 ---------- */
 function mcMinimize() {
   if (win && !win.isDestroyed()) { try { win.minimize(); } catch (e) { /* 忽略 */ } }
 }

@@ -12,17 +12,22 @@ WINE_ROOT_MARKER=$WINE_ROOT/.win95-wine-ready
 WECHAT_MARKER=$WINE_PREFIX/.win95-wechat-installed
 WECHAT_EXE_FILE=$WINE_PREFIX/.win95-wechat-exe
 BOX64_MARKER=/usr/local/share/win95/box64.version
-BOX64_TAG=v0.4.5-1
-BOX64_COMMIT=e99ca51299ec897e6a96da6d00983d90406a836f
-BOX64_SHA256=b92b91ad062568f280b449375ea9d6085bff13957285a3fc3b45cbd6d8fe210c
-BOX64_URL=https://codeload.github.com/ptitSeb/box64/tar.gz/$BOX64_COMMIT
-# 源码下载源（v26.9）：GitHub 直连失败时依次尝试镜像；每个文件都必须通过
+# Box64 源码固定为 musl 支持分支（PR #4580, musl_build）。
+# 旧的 e99ca512（v0.4.5-1）在 Linux 非静态构建里无条件使用 glibc 私有的
+# __libc_malloc/__libc_realloc/__libc_calloc/__libc_free/__libc_memalign，
+# Alpine 的 musl 不导出这些符号，链接必然报未定义引用（重试无用）。
+# 该提交在 Alpine musl + GCC 15 / LLVM 下 CI 构建与测试均通过。
+BOX64_TAG=v0.4.5-musl-1
+BOX64_COMMIT=f40f64835530cf797beb17cdf0e612d0f62a0d94
+BOX64_SHA256=aea64cf8deaa409f052869997eb2e7275a213d0b715c8d60b8ef60d03337e588
+BOX64_URL=https://codeload.github.com/peppergrayxyz/box64/tar.gz/$BOX64_COMMIT
+# 源码下载源（v26.10）：GitHub 直连失败时依次尝试镜像；每个文件都必须通过
 # BOX64_SHA256 与 gzip 完整性校验才会被使用。
 BOX64_URLS="
-https://codeload.github.com/ptitSeb/box64/tar.gz/$BOX64_COMMIT
-https://gh-proxy.com/https://github.com/ptitSeb/box64/archive/$BOX64_COMMIT.tar.gz
-https://gh-proxy.org/https://github.com/ptitSeb/box64/archive/$BOX64_COMMIT.tar.gz
-https://github.com/ptitSeb/box64/archive/$BOX64_COMMIT.tar.gz
+https://codeload.github.com/peppergrayxyz/box64/tar.gz/$BOX64_COMMIT
+https://gh-proxy.com/https://github.com/peppergrayxyz/box64/archive/$BOX64_COMMIT.tar.gz
+https://gh-proxy.org/https://github.com/peppergrayxyz/box64/archive/$BOX64_COMMIT.tar.gz
+https://github.com/peppergrayxyz/box64/archive/$BOX64_COMMIT.tar.gz
 "
 WINE_LOCKDIR=/run/win95-wechat-wine.lock
 WINE_LOCKPID=/run/win95-wechat-wine.pid

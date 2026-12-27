@@ -1,0 +1,245 @@
+#!/bin/sh
+# Windows XP 沙盒（中文版）：在 Box64 + 独立 x86_64 Wine 11 之上提供一个隔离的
+# 中文 Windows 环境前缀和 Windows XP 风格的虚拟桌面。
+#
+# 诚实说明：这是 x86 Box 模拟（Box64）+ Wine 兼容层，不是完整虚拟机，也没有
+# 真正的 Windows XP 内核。Wine 自带的 IE 内核无法加载现代网页，因此沙盒窗口
+# 提供“打开现代浏览器”，使用本系统内置浏览器（支持 HTTP/2、TLS 1.2+、
+# gzip/deflate/br/zstd 压缩与现代化 UA）来打开网页。
+#
+# usage: win95-winxp-sandbox check|setup|desktop|run <exe>|reset
+
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+. /usr/bin/win95-wechat-wine-common
+
+# The sandbox keeps its own WINEPREFIX so installing or resetting it never
+# touches the WeChat or Windows 11 sandbox prefixes. /root is bind-mounted into
+# the x86_64 Wine root, so this path is identical on the host and inside the
+# chroot.
+WINE_PREFIX=/root/.winxp-sandbox
+WINE_PREFIX_MARKER=$WINE_PREFIX/.win95-prefix-ready
+SANDBOX_MARKER=$WINE_PREFIX/.win95-winxp-sandbox
+DESKTOP_NAME=winxp
+DESKTOP_SIZE=1024x768
+STATUS=/usr/bin/win95-install-status
+NOTIFY=/usr/bin/win95-notify
+BOOTSTRAP=/usr/bin/win95-wechat-wine-setup
+LOG=${WIN95_WINXP_SANDBOX_LOG:-/var/log/win95-winxp-sandbox.log}
+
+mkdir -p /var/log "$WINE_ROOT/root" 2>/dev/null || true
+
+log() {
+	echo "$(date '+%F %T') $*" >>"$LOG" 2>/dev/null
+}
+
+status() {
+	[ -x "$STATUS" ] && "$STATUS" "$@" >/dev/null 2>&1
+}
+
+notify() {
+	[ -x "$NOTIFY" ] && "$NOTIFY" "$1" "$2" >/dev/null 2>&1
+}
+
+fail() {
+	wwx_message=$1
+	log "FAILED: $wwx_message"
+	status fail "$wwx_message"
+	notify "Windows XP 沙盒" "$wwx_message"
+	echo "win95-winxp-sandbox: $wwx_message" >&2
+	exit 1
+}
+
+die() {
+	log "refused: $1"
+	echo "win95-winxp-sandbox: $1" >&2
+	exit 1
+}
+
+wine_guest_timeout() {
+	wgt_seconds=$1
+	wgt_exe=$2
+	shift 2
+	timeout "$wgt_seconds" /bin/sh -c '. /usr/bin/win95-wechat-wine-common; wine_guest_command "$@"' sh "$wgt_exe" "$@"
+}
+
+cleanup() {
+	wwx_rc=$?
+	trap - EXIT INT TERM
+	if [ -n "$WINE_MOUNTED" ]; then
+		timeout 20 /bin/sh -c '. /usr/bin/win95-wechat-wine-common; wine_guest_command /usr/bin/wineserver -k' \
+			>/dev/null 2>&1 || true
+	fi
+	wine_umount_all
+	wine_lock_release
+	exit "$wwx_rc"
+}
+
+require_runtime() {
+	box64_healthy || fail "Box64 $BOX64_TAG 缺失或校验失败，请先在沙盒窗口点击“安装/初始化”"
+	wine_root_healthy || fail "x86_64 Wine 11 子系统缺失，请先在沙盒窗口点击“安装/初始化”"
+}
+
+sandbox_ready() {
+	box64_healthy && wine_root_healthy && wine_prefix_healthy && [ -f "$SANDBOX_MARKER" ]
+}
+
+# 把前缀的区域设置调成简体中文（中文版 Windows XP 体验）：
+# 语言 CHS、国家 86、区域 00000804、日期 yyyy-M-d、货币 ¥。
+apply_xp_cn_locale() {
+	reg_add() {
+		wine_guest_timeout 30 /usr/bin/wine reg add "$1" /v "$2" /d "$3" /f >>"$LOG" 2>&1 || true
+	}
+	reg_add 'HKCU\Control Panel\International' sLanguage CHS
+	reg_add 'HKCU\Control Panel\International' Locale 00000804
+	reg_add 'HKCU\Control Panel\International' iCountry 86
+	reg_add 'HKCU\Control Panel\International' iCurrDigits 2
+	reg_add 'HKCU\Control Panel\International' iCurrency 0
+	reg_add 'HKCU\Control Panel\International' sCurrency '¥'
+	reg_add 'HKCU\Control Panel\International' sShortDate yyyy-M-d
+	reg_add 'HKCU\Control Panel\International' sLongDate 'yyyy年M月d日'
+	reg_add 'HKCU\Control Panel\International' sDecimal .
+	reg_add 'HKCU\Control Panel\International' sThousand ,
+	reg_add 'HKCU\Control Panel\International' sTimeFormat HH:mm:ss
+	reg_add 'HKCU\Control Panel\International' s1159 上午
+	reg_add 'HKCU\Control Panel\International' s2359 下午
+	reg_add 'HKCU\Control Panel\Desktop' MenuShowDelay 400
+	reg_add 'HKCU\Control Panel\Desktop\WindowMetrics' CaptionHeight -270
+	wine_guest_timeout 30 /usr/bin/wineserver -w >>"$LOG" 2>&1 || true
+}
+
+# 在沙盒 C: 盘放一份说明，避免用户在 XP 桌面里打开 Wine 自带 IE 后困惑。
+write_sandbox_readme() {
+	readme=$WINE_PREFIX/drive_c/关于现代浏览器.txt
+	cat >"$readme" <<'EOF'
+Windows XP 沙盒（中文版）说明
+==============================
+
+本环境是 Box64（x86 Box 模拟）+ Wine 11 兼容层构建的隔离中文 Windows 前缀，
+不是完整虚拟机，没有真正的 Windows XP 内核。
+
+关于浏览器：
+  · Wine 自带的 Internet Explorer（mshtml）内核非常旧，无法加载现代网页。
+  · 请在「Windows XP 沙盒」窗口点击「打开现代浏览器」，使用本系统内置的
+    现代浏览器（支持 HTTP/2、TLS 1.2+、gzip / deflate / br / zstd 压缩、
+    现代 User-Agent，可直接打开 https 网站与 data: 页面）。
+  · 该浏览器窗口运行在 Windows 95 Linux 桌面上，与 XP 沙盒前缀共享网络。
+
+关于程序：
+  · 可在沙盒窗口点击「运行 EXE…」运行多数 Win32/Win64 程序。
+  · 安装的 Windows 程序和文件位于 /root/.winxp-sandbox/drive_c。
+  · 重置沙盒会清空此目录，但不会影响 Box64 / Wine 运行时。
+EOF
+}
+
+cmd_check() {
+	# ASCII key=value lines only; the desktop app composes the Chinese text.
+	if box64_healthy; then echo "box64=ok"; else echo "box64=missing"; fi
+	if wine_root_healthy; then echo "wine_root=ok"; else echo "wine_root=missing"; fi
+	if wine_prefix_healthy && [ -f "$SANDBOX_MARKER" ]; then echo "prefix=ok"; else echo "prefix=missing"; fi
+	if [ -f "$SANDBOX_MARKER" ] && grep -q '^lang=zh-CN' "$SANDBOX_MARKER" 2>/dev/null; then echo "lang=zh-CN"; else echo "lang=unknown"; fi
+	size=$(du -sm "$WINE_PREFIX" 2>/dev/null | awk '{print $1}')
+	echo "size_mb=${size:-0}"
+	exit 0
+}
+
+cmd_setup() {
+	[ "$(id -u)" = 0 ] || fail "必须以 root 运行"
+	[ "$(uname -m)" = aarch64 ] || fail "Windows XP 沙盒需要 ARM64（Box64）主机"
+	[ -x "$BOOTSTRAP" ] || fail "缺少运行时安装组件 win95-wechat-wine-setup"
+
+	if sandbox_ready; then
+		echo "sandbox already ready"
+		status done "Windows XP 沙盒已就绪"
+		exit 0
+	fi
+
+	trap cleanup EXIT INT TERM
+	WIN95_INSTALL_JOB=${WIN95_INSTALL_JOB:-winxp-sandbox}
+	export WIN95_INSTALL_JOB
+	WIN95_INSTALL_PID=$$
+	export WIN95_INSTALL_PID
+
+	if ! box64_healthy || ! wine_root_healthy; then
+		status begin "Windows XP 沙盒" "正在安装 Box64 与 x86_64 Wine 11 运行时…"
+		log "bootstrapping Box64 and the x86_64 Wine root"
+		"$BOOTSTRAP" --bootstrap || fail "Box64/Wine 11 运行时安装失败，详见 $LOG 与 /var/log/win95-wechat-wine-setup.log"
+	fi
+	require_runtime
+
+	wine_lock_acquire || fail "另一个微信或沙盒任务正在运行，请稍后再试"
+	if ! wine_prefix_healthy || [ ! -f "$SANDBOX_MARKER" ]; then
+		status set 50 "正在初始化 Windows XP 沙盒前缀…"
+		log "creating isolated prefix $WINE_PREFIX"
+		rm -rf "$WINE_PREFIX"
+		mkdir -p "$WINE_PREFIX" || fail "无法创建沙盒前缀目录"
+		wine_mount_all || fail "x86_64 Wine chroot 挂载失败"
+		if ! wine_guest_timeout 300 /usr/bin/wineboot --init >>"$LOG" 2>&1; then
+			fail "wineboot 初始化沙盒前缀失败，详见 $LOG"
+		fi
+		wine_guest_timeout 90 /usr/bin/wineserver -w >>"$LOG" 2>&1 || true
+		wine_prefix_healthy || fail "沙盒前缀缺少 x64 系统 DLL，详见 $LOG"
+		printf 'arch=win64\nwine=11\n' >"$WINE_PREFIX_MARKER"
+		status set 80 "正在配置中文区域设置…"
+		apply_xp_cn_locale
+		write_sandbox_readme
+		{
+			printf 'sandbox=winxp\n'
+			printf 'wine=11\n'
+			printf 'arch=x64\n'
+			printf 'lang=zh-CN\n'
+			printf 'edition=xp-cn\n'
+			printf 'created=%s\n' "$(date '+%F %T')"
+		} >"$SANDBOX_MARKER"
+	fi
+	log "sandbox prefix is ready"
+	status done "Windows XP 沙盒已就绪，正在打开沙盒桌面…"
+	notify "Windows XP 沙盒" "隔离中文前缀已就绪，正在打开沙盒桌面。"
+	exit 0
+}
+
+cmd_desktop() {
+	sandbox_ready || die "沙盒尚未初始化，请先在沙盒窗口点击“安装/初始化”"
+	trap cleanup EXIT INT TERM
+	wine_lock_acquire || die "另一个微信或沙盒任务正在运行，请稍后再试"
+	wine_mount_all || fail "x86_64 Wine chroot 挂载失败"
+	log "launching XP sandbox desktop $DESKTOP_NAME,$DESKTOP_SIZE"
+	wine_guest explorer "/desktop=$DESKTOP_NAME,$DESKTOP_SIZE" >>"$LOG" 2>&1
+}
+
+cmd_run() {
+	wwx_exe=$1
+	[ -n "$wwx_exe" ] || die "用法：win95-winxp-sandbox run <Windows 程序.exe>"
+	[ -f "$wwx_exe" ] || die "找不到程序：$wwx_exe"
+	sandbox_ready || die "沙盒尚未初始化，请先在沙盒窗口点击“安装/初始化”"
+	trap cleanup EXIT INT TERM
+	wine_lock_acquire || die "另一个微信或沙盒任务正在运行，请稍后再试"
+	wine_mount_all || fail "x86_64 Wine chroot 挂载失败"
+	log "running $wwx_exe inside the XP sandbox prefix"
+	wine_guest "$wwx_exe" >>"$LOG" 2>&1
+}
+
+cmd_reset() {
+	[ "$WINE_PREFIX" = /root/.winxp-sandbox ] || fail "拒绝操作意外的沙盒路径"
+	log "resetting sandbox prefix $WINE_PREFIX"
+	if box64_healthy && wine_root_healthy; then
+		wine_mount_all >/dev/null 2>&1 || true
+		timeout 20 /bin/sh -c '. /usr/bin/win95-wechat-wine-common; wine_guest_command /usr/bin/wineserver -k' \
+			>/dev/null 2>&1 || true
+		wine_umount_all
+	fi
+	rm -rf "$WINE_PREFIX" || fail "无法删除沙盒前缀"
+	echo "sandbox reset complete"
+}
+
+case "${1:-}" in
+check) cmd_check ;;
+setup) cmd_setup ;;
+desktop) cmd_desktop ;;
+run) shift; cmd_run "${1:-}" ;;
+reset) cmd_reset ;;
+*)
+	echo "usage: win95-winxp-sandbox check|setup|desktop|run <exe>|reset" >&2
+	exit 2
+	;;
+esac

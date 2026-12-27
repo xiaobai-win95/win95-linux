@@ -20,7 +20,12 @@
     { id: 'attic',    name: '阁楼', cost: 1600, silver: 16,   pop: 6, icon: '阁', w: 5, d: 5, sign: '阁楼', desc: '重檐高阁，日进斗金，银两 +16/秒' },
     { id: 'gate',     name: '牌坊', cost: 140,  silver: 0.5,  pop: 0, icon: '坊', w: 5, d: 2, sign: '牌坊', desc: '彰表门第，银两 +0.5/秒' },
     { id: 'well',     name: '水井', cost: 40,   silver: 0,    pop: 0, icon: '井', w: 2, d: 2, sign: '水井', cat: 'life', desc: '居民用水，8 人/井' },
-    { id: 'clothier', name: '布庄', cost: 190,  silver: 2.0,  pop: 0, icon: '布', w: 4, d: 4, sign: '布庄', cat: 'life', desc: '织布成衣，居民衣物 +1' },
+    { id: 'clothier', name: '布庄', cost: 190,  silver: 2.0,  pop: 0, icon: '布', w: 4, d: 4, sign: '布庄', cat: 'life', desc: '织布成衣，持续产出布匹，居民衣物 +1' },
+    { id: 'lumbermill', name: '伐木场', cost: 120, silver: 0.6, pop: 0, icon: '木', w: 4, d: 4, sign: '伐木场', cat: 'life', desc: '砍伐原木，持续产出木材' },
+    { id: 'coalmine', name: '煤矿厂', cost: 180, silver: 0.8, pop: 0, icon: '煤', w: 4, d: 4, sign: '煤矿厂', cat: 'life', desc: '开采煤炭，持续产出煤' },
+    { id: 'ironmine', name: '铁矿厂', cost: 260, silver: 1.0, pop: 0, icon: '铁', w: 4, d: 4, sign: '铁矿厂', cat: 'life', desc: '冶炼铁矿，持续产出铁' },
+    { id: 'tradeStation', name: '贸易站', cost: 300, silver: 1.5, pop: 0, icon: '贸', w: 4, d: 4, sign: '贸易站', cat: 'special', desc: '接待建交城市的商队，以银两换特产' },
+    { id: 'cavepost', name: '探险营地', cost: 220, silver: 0.5, pop: 0, icon: '探', w: 3, d: 3, sign: '探险营地', cat: 'special', desc: '派出洞穴探险小队，深入洞穴寻宝（可能得钻石）' },
     { id: 'theater',  name: '戏台', cost: 280,  silver: 1.2,  pop: 2, icon: '戏', w: 5, d: 4, sign: '戏台', cat: 'fun', desc: '锣鼓喧天，居民玩乐 +1' },
     { id: 'portal',   name: '传送门', cost: 500, silver: 0,   pop: 0, icon: '传', w: 5, d: 2, sign: '传送门', cat: 'special', desc: '自行建造，小人也能穿行；放置后选择目的地' },
     { id: 'huanghelou', name: '黄鹤楼', cost: 3000, silver: 24, pop: 6, icon: '鹤', w: 9, d: 9, sign: '黄鹤楼', cat: 'wonder', wonder: true, buildTime: 120, desc: '江南第一名楼，营造 120 秒，可升级' },
@@ -923,6 +928,109 @@
     lantern(g, 2.0, 3.1, -1.35, 0.5);
   };
 
+  // v0.8：伐木场（木料棚 + 原木堆 + 锯木架）
+  BUILDERS.lumbermill = function (g) {
+    g.add(tbox(3.9, 0.3, 3.9, 'stone_bricks', 0, 0.15, 0, { tile: 1.0 }));
+    g.add(tbox(2.5, 1.9, 2.1, 'oak_planks', -0.45, 1.25, -0.55, { tile: 1.0 }));
+    windowPane(g, 0.9, 0.9, -0.45, 1.55, 0.52);
+    door(g, 0.75, 1.15, -0.45, 0.3, 0.53);
+    addRoof(g, 3.4, 3.0, 0.85, 'grey', 2.2, { ridge: C.woodDk });
+    // 原木堆
+    [[1.15, 0.32, 1.05], [1.15, 0.32, 1.55], [1.35, 0.66, 1.3], [0.75, 0.3, 1.7]].forEach(function (p) {
+      g.add(cyl(0.23, 0.23, 1.35, 9, C.wood, p[0], p[1], p[2], { rotZ: Math.PI / 2 }));
+    });
+    // 锯木架
+    g.add(cyl(0.05, 0.06, 0.9, 5, C.woodDk, -1.45, 0.45, 1.45));
+    g.add(cyl(0.05, 0.06, 0.9, 5, C.woodDk, -0.55, 0.45, 1.45));
+    g.add(box(1.1, 0.08, 0.5, CM(C.woodLt), -1.0, 0.92, 1.45));
+    plaque(g, '伐木场', 1.5, 0.42, 0, 2.2, 1.12);
+    miniTree(g, -1.45, -1.5, 'oak_leaves', 0.72);
+  };
+
+  // v0.8：煤矿厂（煤堆 + 矿洞木架 + 煤车）
+  BUILDERS.coalmine = function (g) {
+    g.add(tbox(3.9, 0.3, 3.9, 'stone_bricks', 0, 0.15, 0, { tile: 1.0 }));
+    // 煤山
+    g.add(mesh(new T.DodecahedronGeometry(1.25, 0), CM(0x2a2624), -0.9, 0.95, -0.9));
+    g.add(mesh(new T.DodecahedronGeometry(0.95, 0), CM(0x332f2c), -1.55, 0.7, 0.1));
+    // 矿洞木架
+    g.add(box(0.16, 1.7, 0.16, C.woodDk, 0.45, 0.85, 1.25));
+    g.add(box(0.16, 1.7, 0.16, C.woodDk, 1.65, 0.85, 1.25));
+    g.add(box(1.5, 0.16, 0.18, C.woodDk, 1.05, 1.74, 1.25));
+    g.add(box(1.1, 1.35, 0.06, CM(0x0d0b0a), 1.05, 0.82, 1.2));
+    // 煤车与铁轨
+    g.add(box(2.6, 0.06, 0.12, CM(0x4a4640), 0.8, 0.36, 0.5));
+    g.add(box(2.6, 0.06, 0.12, CM(0x4a4640), 0.8, 0.36, 1.0));
+    g.add(box(0.95, 0.5, 0.65, CM(C.wood), 1.0, 0.68, 0.75));
+    [[0.65, 0.5], [1.35, 0.5], [0.65, 1.0], [1.35, 1.0]].forEach(function (p) {
+      g.add(cyl(0.16, 0.16, 0.08, 8, CM(0x2a2624), p[0], 0.42, p[1], { rotZ: Math.PI / 2 }));
+    });
+    g.add(mesh(new T.DodecahedronGeometry(0.26, 0), CM(0x1b1918), 0.9, 1.0, 0.75));
+    g.add(mesh(new T.DodecahedronGeometry(0.22, 0), CM(0x1b1918), 1.15, 0.98, 0.8));
+    plaque(g, '煤矿厂', 1.5, 0.42, 1.05, 2.1, 1.28);
+    addRoof(g, 1.9, 1.4, 0.6, 'grey', 1.86, { ridge: C.woodDk });
+  };
+
+  // v0.8：铁矿厂（熔炉 + 铁砧 + 矿石）
+  BUILDERS.ironmine = function (g) {
+    g.add(tbox(3.9, 0.3, 3.9, 'stone_bricks', 0, 0.15, 0, { tile: 1.0 }));
+    // 熔炉
+    g.add(tbox(1.9, 2.2, 1.7, 'stone_bricks', -0.85, 1.4, -0.55, { tile: 1.0 }));
+    g.add(box(0.85, 0.7, 0.1, CM(0xff8a2a, { emissive: 0xc24a08 }), -0.85, 1.15, 0.34));
+    g.add(tbox(0.8, 1.2, 0.7, 'cobblestone', -0.85, 2.9, -0.55, { tile: 0.8 }));
+    // 烟囱冒出的红烟（简单方块）
+    g.add(box(0.36, 0.28, 0.36, CM(0x8a4a3a), -0.85, 3.7, -0.55));
+    // 铁砧
+    g.add(box(0.9, 0.28, 0.5, CM(0x3b3b40), 1.25, 0.95, 0.75));
+    g.add(box(0.42, 0.5, 0.36, CM(0x33333a), 1.25, 0.55, 0.75));
+    g.add(box(1.15, 0.14, 0.6, CM(0x3b3b40), 1.25, 1.14, 0.75));
+    // 铁矿石堆
+    [[1.35, 0.32, -0.95], [1.7, 0.3, -0.55], [1.15, 0.62, -0.7]].forEach(function (p) {
+      g.add(mesh(new T.DodecahedronGeometry(0.34, 0), CM(0x8a6a55), p[0], p[1] + 0.15, p[2]));
+    });
+    plaque(g, '铁矿厂', 1.5, 0.42, -0.85, 2.75, 0.34);
+    addRoof(g, 2.6, 2.4, 0.8, 'grey', 3.45, { ridge: C.woodDk });
+  };
+
+  // v0.8：贸易站（货棚 + 货箱 + 幌子）
+  BUILDERS.tradeStation = function (g) {
+    g.add(tbox(3.9, 0.3, 3.9, 'stone_bricks', 0, 0.15, 0, { tile: 1.0 }));
+    g.add(tbox(3.0, 2.0, 2.4, 'oak_planks', 0, 1.3, -0.5, { tile: 1.0 }));
+    windowPane(g, 1.2, 0.9, 0, 1.55, 0.72);
+    door(g, 0.85, 1.25, 0, 0.3, 0.72);
+    addRoof(g, 3.9, 3.2, 0.95, 'green', 2.3, { ridge: C.gold });
+    // 货箱
+    [[-1.3, 0.4, 1.45], [1.2, 0.4, 1.5], [1.45, 0.9, 1.35]].forEach(function (p) {
+      g.add(box(0.55, 0.55, 0.55, CM(C.woodLt), p[0], p[1], p[2]));
+      g.add(box(0.58, 0.08, 0.58, CM(C.woodDk), p[0], p[1] + 0.18, p[2]));
+    });
+    // 幌子
+    g.add(cyl(0.05, 0.05, 2.6, 5, C.woodDk, -1.75, 1.3, 1.6));
+    banner(g, '通商', 0.5, 1.1, -1.75, 2.0, 1.62);
+    plaque(g, '贸易站', 1.5, 0.42, 0, 2.42, 0.76);
+    lantern(g, -1.1, 2.35, 1.55, 0.5);
+    lantern(g, 1.1, 2.35, 1.55, 0.5);
+  };
+
+  // v0.8：探险营地（帐篷 + 篝火 + 队旗）
+  BUILDERS.cavepost = function (g) {
+    g.add(tbox(2.9, 0.25, 2.9, 'dirt_path_top', 0, 0.13, 0, { tile: 1.0 }));
+    // 帐篷（圆锥）
+    g.add(mesh(new T.ConeGeometry(1.15, 1.7, 8), CM(0xd8c69c), -0.35, 1.1, -0.35));
+    g.add(box(0.4, 1.05, 0.06, CM(0x3a2a1a), -0.35, 0.65, 0.48));
+    // 篝火
+    g.add(cyl(0.42, 0.42, 0.12, 8, CM(0x6f6a60), 0.85, 0.3, 0.75));
+    g.add(cyl(0.05, 0.06, 0.75, 5, C.woodDk, 0.7, 0.55, 0.75, { rotZ: 0.7 }));
+    g.add(cyl(0.05, 0.06, 0.75, 5, C.woodDk, 1.0, 0.55, 0.75, { rotZ: -0.7 }));
+    const flame = mesh(new T.ConeGeometry(0.24, 0.55, 7), new T.MeshBasicMaterial({ color: 0xffa02a }), 0.85, 0.72, 0.75);
+    flame.userData.spin = 0;
+    g.add(flame);
+    // 队旗
+    g.add(cyl(0.045, 0.05, 2.5, 5, C.woodDk, -1.15, 1.25, 1.05));
+    banner(g, '探险', 0.48, 0.95, -1.15, 1.95, 1.08, { bg: '#7a2a1a', fg: '#f7e7b0' });
+    plaque(g, '探险营地', 1.3, 0.38, 0, 1.95, 0.52);
+  };
+
   BUILDERS.portal = function (g, opts) {
     const label = (opts && opts.label) || '远方';
     BUILDERS.gate(g, { label: label });
@@ -933,89 +1041,541 @@
     veil.position.set(0, 2.25, 0.05); g.add(veil);
   };
 
-  // 奇迹建筑：多层楼阁、皇家宫阙、山水园林；level 影响高度与装饰
-  BUILDERS.huanghelou = function (g, opts) {
-    const lv = (opts && opts.level) || 1;
-    g.add(tbox(8.4, 0.6, 8.4, 'stone_bricks', 0, 0.3, 0, { tile: 1.2 }));
-    g.add(tbox(7.6, 0.3, 7.6, 'smooth_stone', 0, 0.75, 0, { tile: 1.2 }));
-    const tiers = Math.min(5, 3 + lv);
-    for (let t = 0; t < tiers; t++) {
-      const w = 6.6 - t * 0.85, d = 6.0 - t * 0.75, y = 0.9 + t * 2.05;
-      g.add(pbox(w, 1.85, d, 0, y + 0.93, 0, 2.0));
-      [-w / 2 + 0.25, w / 2 - 0.25].forEach(function (x) {
-        [-d / 2 + 0.2, d / 2 - 0.2].forEach(function (z) {
-          g.add(cyl(0.11, 0.12, 1.9, 7, C.red, x, y + 0.95, z));
-        });
-      });
-      windowPane(g, 0.65, 0.7, -w / 4, y + 1.05, d / 2 + 0.02);
-      windowPane(g, 0.65, 0.7, w / 4, y + 1.05, d / 2 + 0.02);
-      addRoof(g, w + 1.0, d + 0.8, 1.0, t % 2 ? 'green' : 'gold', y + 2.0, { ridge: C.gold });
+  /* ---------- v0.8：奇迹建筑专用构件（汉白玉栏杆、石阶、攒尖顶、铜鹤、华表、垂柳、石狮） ---------- */
+  // 直线栏杆（沿 (x1,z1)→(x2,z2)），y 为栏板底高度
+  function railLine(g, x1, z1, x2, z2, y, h, mat) {
+    const dx = x2 - x1, dz = z2 - z1;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.08) return;
+    const n = Math.max(1, Math.round(len / 0.95));
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      g.add(box(0.11, h, 0.11, mat, x1 + dx * t, y + h / 2, z1 + dz * t));
+      if (i < n && i % 2 === 0) g.add(mesh(new T.SphereGeometry(0.075, 6, 5), mat, x1 + dx * t, y + h + 0.06, z1 + dz * t));
     }
-    plaque(g, '黄鹤楼', 2.7, 0.78, 0, 2.3, 4.3);
-    banner(g, '天下江山第一楼', -3.8, 2.0, -3.3);
-    // 黄鹤雕塑
-    const crane = new T.Group(); crane.position.set(4.0, 4.4 + lv * 0.7, 0);
-    crane.add(mesh(new T.SphereGeometry(0.35, 9, 7), CM(0xf2d35c), 0, 0, 0));
-    crane.add(mesh(new T.ConeGeometry(0.16, 0.7, 7), CM(C.gold), 0, 0.55, 0));
-    crane.add(box(0.75, 0.06, 0.42, CM(0xf7e9a8), -0.5, -0.1, 0));
-    crane.add(box(0.06, 0.5, 0.06, CM(C.ink), 0.25, -0.32, 0));
-    g.add(crane);
-    lantern(g, -3.5, 2.4, 4.0, 0.7);
-    lantern(g, 3.5, 2.4, 4.0, 0.7);
+    const ang = Math.atan2(dx, dz);
+    const r1 = box(0.09, 0.1, len, mat, (x1 + x2) / 2, y + h * 0.86, (z1 + z2) / 2);
+    r1.rotation.y = ang; g.add(r1);
+    const r2 = box(0.06, 0.07, len, mat, (x1 + x2) / 2, y + h * 0.42, (z1 + z2) / 2);
+    r2.rotation.y = ang; g.add(r2);
+  }
+  // 矩形一圈栏杆，gapW 为正面（+z 边）居中留出的台阶缺口宽度
+  function railRect(g, hw, hd, y, h, mat, gapW) {
+    gapW = gapW || 0;
+    if (gapW > 0) {
+      railLine(g, -hw, hd, -gapW / 2, hd, y, h, mat);
+      railLine(g, gapW / 2, hd, hw, hd, y, h, mat);
+    } else railLine(g, -hw, hd, hw, hd, y, h, mat);
+    railLine(g, hw, hd, hw, -hd, y, h, mat);
+    railLine(g, hw, -hd, -hw, -hd, y, h, mat);
+    railLine(g, -hw, -hd, -hw, hd, y, h, mat);
+  }
+  // 石阶：自 (x, zTop, yTop) 向 dirZ 方向逐级下行
+  function steps(g, w, n, x, zTop, yTop, dirZ, rise, run, mat) {
+    for (let i = 0; i < n; i++) {
+      g.add(box(w, rise, run, mat, x, yTop - rise * (i + 0.5), zTop + dirZ * run * (i + 0.5)));
+    }
+  }
+  // 攒尖顶（sides=4 方锥，r 为外接半径 = 边长/2*√2；sides=8 八角锥）：y 为檐口高度
+  function spireRoof(g, r, h, sides, kind, y, opts) {
+    opts = opts || {};
+    const rot = sides === 4 ? Math.PI / 4 : 0;
+    const roof = new T.Mesh(new T.ConeGeometry(r, h, sides), X().roofMat(kind || 'gold'));
+    roof.position.y = y + h / 2;
+    roof.rotation.y = rot;
+    roof.castShadow = true; roof.receiveShadow = true;
+    g.add(roof);
+    g.add(cyl(r * 0.99, r * 1.04, 0.14, sides, CM(opts.rim || C.goldDk), 0, y + 0.06, 0, { rotY: rot }));
+    if (opts.finial !== false) {
+      g.add(cyl(0.08, 0.12, 0.46, 6, CM(C.gold), 0, y + h + 0.18, 0));
+      g.add(mesh(new T.SphereGeometry(0.2, 9, 7), CM(C.gold), 0, y + h + 0.56, 0));
+      g.add(mesh(new T.SphereGeometry(0.1, 7, 5), CM(0xf3d06a), 0, y + h + 0.86, 0));
+    }
+    return roof;
+  }
+  // 汉白玉柱（柱础 + 柱身 + 柱头）
+  function marblePost(g, x, y0, z, h, r) {
+    r = r || 0.13;
+    g.add(box(r * 2.8, 0.16, r * 2.8, CM(C.white), x, y0 + 0.08, z));
+    g.add(cyl(r * 0.86, r, h, 8, CM(C.white), x, y0 + 0.16 + h / 2, z));
+    g.add(mesh(new T.SphereGeometry(r * 0.82, 7, 5), CM(C.white), x, y0 + 0.16 + h + r * 0.5, z));
+  }
+  // 华表：汉白玉柱 + 云板 + 望天吼
+  function huabiao(g, x, y0, z, h) {
+    h = h || 1.9;
+    marblePost(g, x, y0, z, h, 0.15);
+    g.add(box(0.9, 0.16, 0.1, CM(C.white), x, y0 + 0.16 + h * 0.78, z));
+    g.add(box(0.1, 0.16, 0.5, CM(C.white), x, y0 + 0.16 + h * 0.78, z));
+    g.add(mesh(new T.SphereGeometry(0.16, 8, 6), CM(C.gold), x, y0 + 0.16 + h + 0.42, z));
+    g.add(box(0.26, 0.2, 0.16, CM(C.gold), x, y0 + 0.16 + h + 0.28, z));
+  }
+  // 展翅黄鹤（金色，立于台基/山石上）
+  function goldenCrane(g, x, y, z, s, flip) {
+    s = s || 1;
+    const c = new T.Group(); c.position.set(x, y, z); if (flip) c.rotation.y = Math.PI;
+    const gold = CM(0xe8c04a), goldDk = CM(0xc79a2a), white = CM(0xf6f1de), red = CM(0xc0392b), ink = CM(C.ink);
+    c.add(cyl(0.028 * s, 0.03 * s, 0.62 * s, 5, ink, -0.11 * s, 0.31 * s, 0));
+    c.add(cyl(0.028 * s, 0.03 * s, 0.62 * s, 5, ink, 0.11 * s, 0.31 * s, 0));
+    const body = mesh(new T.SphereGeometry(0.3 * s, 10, 8), white, 0, 0.82 * s, 0); body.scale.set(1.5, 0.95, 0.9); c.add(body);
+    c.add(box(0.44 * s, 0.08 * s, 0.22 * s, gold, -0.52 * s, 0.9 * s, 0, { rotZ: 0.35 }));
+    c.add(box(0.36 * s, 0.07 * s, 0.18 * s, goldDk, -0.48 * s, 0.76 * s, 0, { rotZ: 0.12 }));
+    c.add(cyl(0.06 * s, 0.095 * s, 0.74 * s, 7, white, 0.4 * s, 1.22 * s, 0, { rotZ: -0.42 }));
+    c.add(mesh(new T.SphereGeometry(0.13 * s, 8, 6), white, 0.58 * s, 1.56 * s, 0));
+    c.add(mesh(new T.SphereGeometry(0.055 * s, 6, 5), red, 0.58 * s, 1.69 * s, 0));
+    c.add(mesh(new T.ConeGeometry(0.05 * s, 0.28 * s, 6), goldDk, 0.79 * s, 1.54 * s, 0, { rotZ: -Math.PI / 2 }));
+    c.add(mesh(new T.SphereGeometry(0.022 * s, 5, 4), ink, 0.62 * s, 1.6 * s, 0.1 * s));
+    c.add(mesh(new T.BoxGeometry(0.64 * s, 0.06 * s, 0.42 * s), gold, 0, 1.04 * s, -0.34 * s, { rotZ: 0.45, rotX: -0.35 }));
+    c.add(mesh(new T.BoxGeometry(0.64 * s, 0.06 * s, 0.42 * s), gold, 0, 1.04 * s, 0.34 * s, { rotZ: 0.45, rotX: 0.35 }));
+    c.add(box(0.28 * s, 0.05 * s, 0.18 * s, goldDk, -0.24 * s, 1.26 * s, -0.58 * s, { rotZ: 0.45, rotX: -0.55 }));
+    c.add(box(0.28 * s, 0.05 * s, 0.18 * s, goldDk, -0.24 * s, 1.26 * s, 0.58 * s, { rotZ: 0.45, rotX: 0.55 }));
+    g.add(c);
+    return c;
+  }
+  // 石狮 / 铜狮（s=1 约 0.9 高）
+  function stoneLion(g, x, y, z, s, gold) {
+    s = s || 1;
+    const m = CM(gold ? 0xd9b45b : C.stone), dk = CM(gold ? 0xa9822c : C.stoneDk);
+    g.add(box(0.46 * s, 0.3 * s, 0.56 * s, dk, x, y + 0.15 * s, z));
+    g.add(box(0.34 * s, 0.42 * s, 0.4 * s, m, x, y + 0.5 * s, z));
+    g.add(mesh(new T.SphereGeometry(0.21 * s, 8, 6), m, x, y + 0.8 * s, z + 0.08 * s));
+    g.add(box(0.3 * s, 0.12 * s, 0.14 * s, dk, x, y + 0.92 * s, z + 0.1 * s));
+    g.add(mesh(new T.SphereGeometry(0.06 * s, 6, 5), CM(C.ink), x - 0.07 * s, y + 0.84 * s, z + 0.24 * s));
+    g.add(mesh(new T.SphereGeometry(0.06 * s, 6, 5), CM(C.ink), x + 0.07 * s, y + 0.84 * s, z + 0.24 * s));
+  }
+  // 垂柳：树干 + 树冠 + 下垂柳条
+  function willow(g, x, z, s) {
+    s = s || 1;
+    g.add(tbox(0.3 * s, 1.9 * s, 0.3 * s, 'oak_log', x, 0.95 * s, z, { tile: 0.9 }));
+    g.add(tbox(1.5 * s, 0.75 * s, 1.5 * s, 'oak_leaves', x, 2.1 * s, z, { tile: 1.1 }));
+    g.add(tbox(1.1 * s, 0.6 * s, 1.1 * s, 'spruce_leaves', x, 2.7 * s, z, { tile: 1.1 }));
+    for (let i = 0; i < 7; i++) {
+      const a = i / 7 * Math.PI * 2, r = 0.62 * s;
+      g.add(cyl(0.035 * s, 0.025 * s, 1.15 * s, 4, CM(0x5b8f3a), x + Math.cos(a) * r, 1.75 * s, z + Math.sin(a) * r));
+    }
+  }
+
+  // 奇迹建筑（v0.8 重制）：黄鹤楼 / 紫禁城 / 颐和园
+  BUILDERS.huanghelou = function (g, opts) {
+    const lv = Math.max(1, Math.min(3, (opts && opts.level) || 1));
+    const marble = CM(C.white);
+    // —— 汉白玉三层须弥座台基 ——
+    const tiers = [
+      { w: 7.8, y: 0.25, h: 0.5, cap: 0.14 },
+      { w: 6.7, y: 0.87, h: 0.46, cap: 0.12 },
+      { w: 5.6, y: 1.43, h: 0.42, cap: 0.12 }
+    ];
+    let yTop = 0;
+    tiers.forEach(function (t, i) {
+      g.add(tbox(t.w, t.h, t.w, 'smooth_stone', 0, t.y, 0, { tile: 1.2 }));
+      const capY = t.y + t.h / 2 + t.cap / 2;
+      g.add(tbox(t.w - 0.2, t.cap, t.w - 0.2, 'white_wool', 0, capY, 0, { tile: 1.4 }));
+      yTop = capY + t.cap / 2;
+      const hw = t.w / 2 - 0.12;
+      railRect(g, hw, hw, yTop, 0.46, marble, 1.7);
+      if (i > 0) {
+        const lowerTop = tiers[i - 1].y + tiers[i - 1].h / 2 + tiers[i - 1].cap;
+        const rise = (yTop - lowerTop) / 2;
+        steps(g, 1.7, 2, 0, hw, yTop, 1, rise, 0.24, marble);
+      }
+    });
+    // 底层正面大石阶
+    steps(g, 2.2, 3, 0, 3.9, 0.64, 1, 0.16, 0.18, marble);
+    // —— 楼身（4~5 层重檐，金瓦绿脊，飞檐翘角） ——
+    const floors = lv >= 2 ? 5 : 4;
+    let y0 = yTop;
+    let lastW = 4.9, lastD = 4.2, lastY0 = y0;
+    for (let t = 0; t < floors; t++) {
+      const w = 4.9 - t * 0.62, d = 4.2 - t * 0.52;
+      const isTop = t === floors - 1;
+      const wallH = isTop ? 1.35 : 1.5;
+      // 回廊楼板
+      g.add(tbox(w + 0.62, 0.14, d + 0.62, 'dark_oak_planks', 0, y0 + 0.07, 0, { tile: 1.0 }));
+      // 回廊朱红栏杆
+      const rhw = w / 2 + 0.24, rhd = d / 2 + 0.24;
+      railLine(g, -rhw, rhd, rhw, rhd, y0 + 0.14, 0.4, CM(C.redDk));
+      railLine(g, -rhw, -rhd, rhw, -rhd, y0 + 0.14, 0.4, CM(C.redDk));
+      railLine(g, rhw, -rhd, rhw, rhd, y0 + 0.14, 0.4, CM(C.redDk));
+      railLine(g, -rhw, -rhd, -rhw, rhd, y0 + 0.14, 0.4, CM(C.redDk));
+      // 朱红檐柱（回廊外圈）
+      const colsX = Math.max(2, Math.round(w / 1.0) + 1);
+      for (let i = 0; i < colsX; i++) {
+        const cx = -w / 2 - 0.12 + (w + 0.24) * i / (colsX - 1);
+        [-1, 1].forEach(function (s) {
+          g.add(cyl(0.085, 0.095, wallH, 8, C.red, cx, y0 + 0.14 + wallH / 2, s * (d / 2 + 0.12)));
+        });
+      }
+      [-1, 1].forEach(function (s) {
+        g.add(cyl(0.085, 0.095, wallH, 8, C.red, s * (w / 2 + 0.12), y0 + 0.14 + wallH / 2, 0));
+      });
+      // 粉墙
+      g.add(pbox(w, wallH, d, 0, y0 + 0.14 + wallH / 2, 0, 1.8));
+      // 格扇门窗
+      const zf = d / 2 + 0.02;
+      if (t === 0) {
+        door(g, 1.15, 1.32, 0, y0 + 0.14, zf, { frame: C.redDk, leaf: C.red, stud: C.gold });
+        windowPane(g, 0.62, 0.78, -1.45, y0 + 0.14 + 0.85, zf);
+        windowPane(g, 0.62, 0.78, 1.45, y0 + 0.14 + 0.85, zf);
+      } else {
+        const nWin = Math.max(1, Math.round(w / 1.25));
+        for (let i = 0; i < nWin; i++) {
+          const wx = -w / 2 + 0.45 + (w - 0.9) * (nWin === 1 ? 0.5 : i / (nWin - 1));
+          windowPane(g, 0.6, 0.72, wx, y0 + 0.14 + wallH * 0.52, zf);
+        }
+      }
+      windowPane(g, 0.6, 0.72, 0, y0 + 0.14 + wallH * 0.52, -zf, { rotY: Math.PI });
+      [-1, 1].forEach(function (s) {
+        windowPane(g, 0.6, 0.72, s * (w / 2 + 0.02), y0 + 0.14 + wallH * 0.52, 0, { rotY: s * Math.PI / 2 });
+      });
+      // 额枋彩画（青绿金边）
+      g.add(box(w + 0.5, 0.16, d + 0.5, CM(C.teal), 0, y0 + 0.14 + wallH - 0.08, 0));
+      g.add(box(w + 0.54, 0.06, d + 0.54, CM(C.gold), 0, y0 + 0.14 + wallH - 0.2, 0));
+      // 屋顶
+      const roofY = y0 + 0.14 + wallH - 0.06;
+      if (isTop) {
+        const r = (w + 1.25) / 2 * Math.SQRT2;
+        spireRoof(g, r, 1.75, 4, 'gold', roofY, { rim: C.green });
+      } else {
+        addRoof(g, w + 1.45, d + 1.45, 0.92, 'gold', roofY, { ridge: C.green, eave: C.green });
+      }
+      // 檐角灯笼
+      if (t === 0 || isTop) {
+        lantern(g, -(w / 2 + 0.55), roofY - 0.5, d / 2 + 0.55, 0.55);
+        lantern(g, (w / 2 + 0.55), roofY - 0.5, d / 2 + 0.55, 0.55);
+      }
+      lastW = w; lastD = d; lastY0 = y0;
+      y0 += isTop ? 2.0 : 2.04;
+    }
+    // 匾额与竖幅
+    plaque(g, '黄鹤楼', 1.35, 0.42, 0, 3.02, 2.17);
+    plaque(g, '黄鹤楼', 1.35, 0.44, 0, lastY0 + 0.14 + 0.95, lastD / 2 + 0.04);
+    banner(g, '天下江山第一楼', 0.5, 2.1, -3.55, 2.35, 2.35, { bg: '#7a1f16', fg: '#f3d98a' });
+    // 黄鹤雕塑（台基前两侧）
+    goldenCrane(g, 3.05, 0.64, 2.95, 1.05);
+    goldenCrane(g, -3.05, 0.64, 2.95, 1.05, true);
+    // 石灯 / 松柳
+    lantern(g, -3.2, 1.0, 3.3, 0.6);
+    lantern(g, 3.2, 1.0, 3.3, 0.6);
+    miniTree(g, -3.3, -3.3, 'spruce_leaves', 0.8);
+    miniTree(g, 3.3, -3.3, 'oak_leaves', 0.8);
+    willow(g, -3.25, 3.45, 0.6);
+    willow(g, 3.25, 3.45, 0.6);
+    return g;
   };
 
   BUILDERS.zijincheng = function (g, opts) {
-    const lv = (opts && opts.level) || 1;
-    g.add(tbox(12.8, 0.7, 10.6, 'stone_bricks', 0, 0.35, 0, { tile: 1.2 }));
-    // 宫墙
-    g.add(tbox(12.0, 3.6, 9.8, 'red_wool', 0, 2.5, 0, { tile: 1.6 }));
-    g.add(tbox(12.6, 0.35, 10.4, CM(C.goldDk), 0, 4.45, 0));
-    // 午门
-    g.add(box(3.0, 3.4, 0.4, C.ink, 0, 1.7, 5.0));
-    g.add(tbox(4.0, 3.3, 1.1, 'red_wool', 0, 2.55, 5.0, { tile: 1.2 }));
-    plaque(g, '紫禁城', 2.2, 0.64, 0, 3.9, 5.62);
-    addRoof(g, 5.0, 2.2, 1.1, 'gold', 4.25, { ridge: C.gold });
-    // 三大殿
-    [[-3.5, -2.5, '太和殿'], [0, -2.5, '中和殿'], [3.5, -2.5, '保和殿']].forEach(function (p) {
-      g.add(pbox(3.0, 2.2, 2.2, p[0], 5.6, p[1], 1.8));
-      addRoof(g, 4.0, 3.0, 0.95, 'gold', 6.75, { ridge: C.gold });
-      plaque(g, p[2], 0.9, 0.3, p[0], 6.1, p[1] + 1.15);
+    const lv = Math.max(1, Math.min(3, (opts && opts.level) || 1));
+    const marble = CM(C.white), ink = CM(C.ink), gold = CM(C.gold), goldDk = CM(C.goldDk);
+    // —— 护城河 ——
+    g.add(tbox(13.0, 0.22, 11.0, 'stone_bricks', 0, 0.11, 0, { tile: 1.4 }));
+    g.add(tbox(12.7, 0.06, 10.7, 'water_still', 0, 0.26, 0, { tile: 1.8, mat: { tint: 0x4f9fd8, transparent: true, opacity: 0.88 } }));
+    // 四座石桥（南北各一，东西各一）
+    g.add(tbox(1.5, 0.34, 1.5, 'white_wool', 0, 0.3, 4.95, { tile: 1.0 }));
+    g.add(tbox(1.5, 0.34, 1.5, 'white_wool', 0, 0.3, -4.95, { tile: 1.0 }));
+    g.add(tbox(1.5, 0.34, 1.5, 'white_wool', 5.75, 0.3, 0, { tile: 1.0 }));
+    g.add(tbox(1.5, 0.34, 1.5, 'white_wool', -5.75, 0.3, 0, { tile: 1.0 }));
+    // —— 汉白玉城台 ——
+    g.add(tbox(11.2, 0.5, 9.2, 'stone_bricks', 0, 0.45, 0, { tile: 1.3 }));
+    g.add(tbox(11.0, 0.5, 9.0, 'white_wool', 0, 0.95, 0, { tile: 1.5 }));
+    g.add(tbox(10.8, 0.12, 8.8, 'white_wool', 0, 1.26, 0, { tile: 1.5 }));
+    const baseTop = 1.32;
+    g.add(tbox(10.2, 0.08, 8.2, 'smooth_stone', 0, baseTop + 0.04, 0, { tile: 1.4 }));
+    const floorY = baseTop + 0.08;
+    // —— 宫墙（朱红墙身 + 黄琉璃瓦顶） ——
+    function wallSeg(x, z, w, d) {
+      g.add(tbox(w, 1.3, d, 'red_wool', x, floorY + 0.65, z, { tile: 1.6 }));
+      g.add(tbox(w + 0.16, 0.2, d + 0.16, 'gold_block', x, floorY + 1.4, z, { tile: 1.4 }));
+      g.add(box(w + 0.3, 0.08, d + 0.3, goldDk, x, floorY + 1.53, z));
+    }
+    wallSeg(-3.85, 4.1, 3.0, 0.4);
+    wallSeg(3.85, 4.1, 3.0, 0.4);
+    wallSeg(0, -4.1, 10.7, 0.4);
+    wallSeg(-5.15, 0, 0.4, 8.2);
+    wallSeg(5.15, 0, 0.4, 8.2);
+    // —— 午门（凹字形墩台 + 重檐门楼） ——
+    g.add(tbox(4.6, 0.7, 2.2, 'stone_bricks', 0, floorY + 0.35, 4.1, { tile: 1.2 }));
+    g.add(tbox(4.2, 2.0, 1.6, 'red_wool', 0, floorY + 1.7, 4.1, { tile: 1.4 }));
+    g.add(box(4.6, 0.2, 1.9, goldDk, 0, floorY + 2.78, 4.1));
+    [-1, 1].forEach(function (s) {
+      g.add(tbox(1.3, 1.9, 2.6, 'red_wool', s * 2.55, floorY + 1.65, 3.5, { tile: 1.4 }));
+      g.add(box(1.5, 0.18, 2.8, goldDk, s * 2.55, floorY + 2.68, 3.5));
     });
-    // 角楼
-    [[-5.4, -4.5], [5.4, -4.5], [-5.4, 4.2], [5.4, 4.2]].forEach(function (c) {
-      g.add(cyl(0.14, 0.16, 2.3, 7, C.red, c[0], 5.6, c[1]));
-      addRoof(g, 1.6, 1.6, 0.8, 'gold', 6.75);
+    g.add(box(1.45, 1.85, 0.1, ink, 0, floorY + 1.2, 4.92));
+    door(g, 1.15, 1.7, 0, floorY + 0.36, 4.95, { frame: C.redDk, leaf: C.red, stud: C.gold });
+    const wuY = floorY + 2.88;
+    g.add(pbox(3.8, 0.95, 1.25, 0, wuY + 0.475, 4.1, 1.6));
+    for (let i = 0; i < 6; i++) {
+      const cx = -1.75 + i * 0.7;
+      g.add(cyl(0.07, 0.08, 0.95, 7, C.red, cx, wuY + 0.475, 4.78));
+      g.add(cyl(0.07, 0.08, 0.95, 7, C.red, cx, wuY + 0.475, 3.42));
+    }
+    windowPane(g, 0.55, 0.55, -0.9, wuY + 0.5, 4.74);
+    windowPane(g, 0.55, 0.55, 0.9, wuY + 0.5, 4.74);
+    addRoof(g, 4.8, 2.2, 0.72, 'gold', wuY + 0.88, { ridge: C.gold, eave: C.green });
+    g.add(pbox(2.9, 0.42, 0.95, 0, wuY + 1.95, 4.1, 1.4));
+    addRoof(g, 3.7, 1.6, 0.62, 'gold', wuY + 2.14, { ridge: C.gold, eave: C.green });
+    plaque(g, '紫禁城', 2.0, 0.58, 0, floorY + 2.55, 4.94);
+    // —— 金水河与五座金水桥 ——
+    g.add(tbox(6.6, 0.05, 0.7, 'water_still', 0, floorY + 0.03, 2.32, { tile: 1.2, mat: { tint: 0x5aa6dc, transparent: true, opacity: 0.88 } }));
+    [-2.0, -1.0, 0, 1.0, 2.0].forEach(function (bx, i) {
+      const big = i === 2;
+      const hw = big ? 0.36 : 0.26;
+      g.add(box(hw * 2, 0.1, 1.2, marble, bx, floorY + 0.16, 2.32));
+      g.add(box(hw * 2, 0.12, 0.42, marble, bx, floorY + 0.26, 2.32));
+      [-0.54, 0.54].forEach(function (dz) {
+        g.add(box(0.08, 0.24, 0.08, marble, bx - hw + 0.04, floorY + 0.28, 2.32 + dz));
+        g.add(box(0.08, 0.24, 0.08, marble, bx + hw - 0.04, floorY + 0.28, 2.32 + dz));
+      });
     });
-    if (lv >= 2) g.add(mesh(new T.SphereGeometry(0.34, 10, 8), CM(C.gold), 0, 7.9 + lv * 0.3, 0));
-    lantern(g, -5.6, 4.8, 5.3, 0.72);
-    lantern(g, 5.6, 4.8, 5.3, 0.72);
+    // —— 太和殿（三层汉白玉台基 + 重檐庑殿顶） ——
+    const taiZ = 0.25;
+    g.add(tbox(6.0, 0.34, 3.0, 'white_wool', 0, floorY + 0.17, taiZ, { tile: 1.5 }));
+    g.add(tbox(5.4, 0.34, 2.6, 'white_wool', 0, floorY + 0.51, taiZ, { tile: 1.5 }));
+    g.add(tbox(4.8, 0.34, 2.2, 'white_wool', 0, floorY + 0.85, taiZ, { tile: 1.5 }));
+    const taiY = floorY + 1.02;
+    railRect(g, 2.92, 1.42, floorY + 0.34, 0.34, marble, 1.4);
+    railRect(g, 2.62, 1.22, floorY + 0.68, 0.32, marble, 1.3);
+    railRect(g, 2.32, 1.02, taiY, 0.3, marble, 1.2);
+    steps(g, 1.4, 3, 0, taiZ + 1.1, taiY, 1, 0.1, 0.16, marble);
+    const hallW = 4.1, hallD = 2.05, wallH = 1.65;
+    g.add(pbox(hallW, wallH, hallD, 0, taiY + wallH / 2, taiZ, 1.6));
+    for (let i = 0; i < 8; i++) {
+      const cx = -hallW / 2 + 0.15 + (hallW - 0.3) * i / 7;
+      g.add(cyl(0.075, 0.085, wallH, 7, C.red, cx, taiY + wallH / 2, taiZ + hallD / 2 + 0.12));
+    }
+    [-1.2, -0.4, 0.4, 1.2].forEach(function (wx) { windowPane(g, 0.55, 1.05, wx, taiY + 0.82, taiZ + hallD / 2 + 0.03); });
+    door(g, 0.95, 1.35, 0, taiY + 0.02, taiZ + hallD / 2 + 0.03, { frame: C.redDk, leaf: C.red, stud: C.gold });
+    addRoof(g, 5.4, 3.2, 0.85, 'gold', taiY + wallH - 0.08, { ridge: C.gold, eave: C.green });
+    g.add(pbox(3.2, 0.45, 1.45, 0, taiY + wallH + 0.95, taiZ, 1.4));
+    addRoof(g, 4.3, 2.5, 0.8, 'gold', taiY + wallH + 1.12, { ridge: C.gold, eave: C.green });
+    plaque(g, '太和殿', 1.3, 0.42, 0, taiY + wallH + 0.95, taiZ + 0.75);
+    // 铜鹤 / 铜狮 / 宫灯
+    goldenCrane(g, -2.65, floorY, taiZ + 1.42, 0.62, true);
+    goldenCrane(g, 2.65, floorY, taiZ + 1.42, 0.62);
+    stoneLion(g, -1.55, floorY, taiZ + 1.5, 0.9, true);
+    stoneLion(g, 1.55, floorY, taiZ + 1.5, 0.9, true);
+    lantern(g, -2.1, 3.45, taiZ + 1.65, 0.45);
+    lantern(g, 2.1, 3.45, taiZ + 1.65, 0.45);
+    // —— 中和殿（四角攒尖顶） ——
+    const zhongZ = -1.55;
+    g.add(tbox(2.0, 0.36, 2.0, 'white_wool', 0, floorY + 0.18, zhongZ, { tile: 1.3 }));
+    railRect(g, 0.94, 0.94, floorY + 0.36, 0.26, marble, 0.9);
+    const zhongY = floorY + 0.36;
+    g.add(pbox(1.45, 1.15, 1.45, 0, zhongY + 0.575, zhongZ, 1.4));
+    [-0.45, 0, 0.45].forEach(function (wx) { windowPane(g, 0.34, 0.6, wx, zhongY + 0.62, zhongZ + 0.74); });
+    spireRoof(g, 1.5, 0.95, 4, 'gold', zhongY + 1.12, { rim: C.green });
+    plaque(g, '中和殿', 0.84, 0.27, 0, zhongY + 0.95, zhongZ + 0.78);
+    // —— 保和殿（重檐） ——
+    const baoZ = -3.0;
+    g.add(tbox(3.2, 0.36, 1.7, 'white_wool', 0, floorY + 0.18, baoZ, { tile: 1.3 }));
+    railRect(g, 1.52, 0.78, floorY + 0.36, 0.28, marble, 1.0);
+    const baoY = floorY + 0.36;
+    g.add(pbox(2.6, 1.2, 1.35, 0, baoY + 0.6, baoZ, 1.5));
+    [-0.7, 0, 0.7].forEach(function (wx) { windowPane(g, 0.42, 0.62, wx, baoY + 0.68, baoZ + 0.7); });
+    addRoof(g, 3.4, 1.75, 0.62, 'gold', baoY + 1.14, { ridge: C.gold, eave: C.green });
+    g.add(pbox(1.8, 0.36, 0.85, 0, baoY + 1.62, baoZ, 1.3));
+    addRoof(g, 2.5, 1.35, 0.56, 'gold', baoY + 1.74, { ridge: C.gold, eave: C.green });
+    plaque(g, '保和殿', 0.95, 0.3, 0, baoY + 1.62, baoZ + 0.45);
+    // —— 东西配殿 ——
+    [-1, 1].forEach(function (s) {
+      [0.55, -1.55].forEach(function (pz) {
+        const px = s * 3.85;
+        g.add(tbox(1.45, 1.1, 1.95, 'red_wool', px, floorY + 0.55, pz, { tile: 1.3 }));
+        g.add(box(1.7, 0.14, 2.2, goldDk, px, floorY + 1.16, pz));
+        const pg = new T.Group(); pg.position.set(px, 0, pz);
+        addRoof(pg, 1.9, 2.4, 0.55, 'gold', floorY + 1.2, { ridge: C.gold, eave: C.green });
+        g.add(pg);
+        windowPane(g, 0.5, 0.55, px, floorY + 0.62, pz + 0.99);
+      });
+    });
+    // —— 四角角楼（十字脊重檐 + 宝顶） ——
+    [[-4.65, -3.75], [4.65, -3.75], [-4.65, 3.75], [4.65, 3.75]].forEach(function (c) {
+      const x = c[0], z = c[1];
+      g.add(tbox(1.35, 1.15, 1.35, 'red_wool', x, floorY + 1.75, z, { tile: 1.2 }));
+      g.add(box(1.5, 0.14, 1.5, marble, x, floorY + 2.4, z));
+      const cg = new T.Group(); cg.position.set(x, 0, z);
+      addRoof(cg, 2.3, 1.5, 0.6, 'gold', floorY + 2.46, { ridge: C.gold, eave: C.green });
+      const cg2 = new T.Group(); cg2.position.set(x, 0, z); cg2.rotation.y = Math.PI / 2;
+      addRoof(cg2, 2.3, 1.5, 0.6, 'gold', floorY + 2.46, { ridge: C.gold, eave: C.green });
+      g.add(cg); g.add(cg2);
+      g.add(cyl(0.05, 0.08, 0.4, 6, gold, x, floorY + 3.3, z));
+      g.add(mesh(new T.SphereGeometry(0.16, 8, 6), gold, x, floorY + 3.57, z));
+    });
+    // —— 御花园（北侧松柏花木） ——
+    miniTree(g, -4.2, -3.55, 'spruce_leaves', 0.5);
+    miniTree(g, 4.2, -3.55, 'spruce_leaves', 0.5);
+    miniTree(g, -2.4, -3.62, 'azalea_leaves', 0.42);
+    miniTree(g, 2.4, -3.62, 'azalea_leaves', 0.42);
+    flower(g, 'poppy', -3.5, -3.2, 0.7, floorY);
+    flower(g, 'dandelion', 3.5, -3.2, 0.7, floorY);
+    // —— 华表与宫灯 ——
+    huabiao(g, -1.65, floorY, 2.9, 1.7);
+    huabiao(g, 1.65, floorY, 2.9, 1.7);
+    lantern(g, -1.55, floorY + 2.95, 4.85, 0.55);
+    lantern(g, 1.55, floorY + 2.95, 4.85, 0.55);
+    // —— 升级装饰 ——
+    if (lv >= 2) {
+      g.add(mesh(new T.SphereGeometry(0.24, 10, 8), gold, 0, taiY + wallH + 2.15, taiZ));
+      lantern(g, -4.65, floorY + 2.4, 4.6, 0.5);
+      lantern(g, 4.65, floorY + 2.4, 4.6, 0.5);
+    }
+    if (lv >= 3) {
+      g.add(box(0.18, 0.5, 0.18, gold, 0, taiY + wallH + 2.55, taiZ));
+      g.add(mesh(new T.SphereGeometry(0.3, 10, 8), CM(0xf3d06a), 0, taiY + wallH + 2.85, taiZ));
+      stoneLion(g, -3.0, floorY, 4.5, 0.75, true);
+      stoneLion(g, 3.0, floorY, 4.5, 0.75, true);
+    }
+    return g;
   };
 
   BUILDERS.yiheyuan = function (g, opts) {
-    const lv = (opts && opts.level) || 1;
-    g.add(tbox(11.5, 0.4, 9.5, 'grass_block_top', 0, 0.2, 0, { tile: 1.2 }));
-    // 昆明湖
-    g.add(tbox(5.0, 0.08, 4.0, 'water_still', -2.6, 0.42, -1.8, { tile: 1.4, mat: { tint: 0x63b4e8 } }));
-    g.add(tbox(5.4, 0.16, 4.4, 'sand', -2.6, 0.34, -1.8, { tile: 1.0 }));
-    // 十七孔桥
+    const lv = Math.max(1, Math.min(3, (opts && opts.level) || 1));
+    const marble = CM(C.white), goldDk = CM(C.goldDk);
+    const waterMat = X().mat('water_still', { transparent: true, opacity: 0.88, tint: 0x4f9fd8 });
+    // —— 园地 ——
+    g.add(tbox(11.6, 0.2, 9.6, 'stone_bricks', 0, 0.1, 0, { tile: 1.4 }));
+    g.add(tbox(11.3, 0.26, 9.3, 'grass_block_top', 0, 0.22, 0, { tile: 1.2 }));
+    const gY = 0.35;
+    // —— 昆明湖（多个叠圆形成自然湖岸） ——
+    [[-0.9, 1.55, 1.8], [-2.7, 1.15, 1.25], [0.75, 1.0, 1.2], [0.45, 2.4, 1.0]].forEach(function (c) {
+      g.add(cyl(c[2] + 0.16, c[2] + 0.16, 0.12, 22, marble, c[0], gY - 0.04, c[1]));
+      g.add(cyl(c[2], c[2], 0.07, 22, waterMat, c[0], gY + 0.04, c[1]));
+    });
+    // 荷叶与荷花
+    [[-1.9, 1.1, 0.32], [-0.4, 1.3, 0.34], [-2.6, 1.7, 0.28], [0.6, 0.9, 0.3], [0.2, 2.6, 0.3], [-1.3, 2.4, 0.27]].forEach(function (p, i) {
+      g.add(cyl(p[2], p[2], 0.03, 9, CM(0x3f8a3a), p[0], gY + 0.09, p[1]));
+      if (i % 2 === 0) g.add(mesh(new T.SphereGeometry(0.11, 7, 5), CM(0xf2a6c0), p[0] + 0.06, gY + 0.2, p[1]));
+    });
+    // —— 十七孔桥（拱桥连接东岸与湖心岛） ——
+    const brZ = 1.0;
     for (let i = 0; i < 7; i++) {
-      g.add(tbox(0.72, 0.14, 1.5, 'smooth_stone', -5.0 + i * 0.8, 0.66, -1.8, { tile: 0.7 }));
+      const t = i / 6;
+      const bx = 1.95 + i * 0.5;
+      const by = gY + 0.1 + Math.sin(t * Math.PI) * 0.42;
+      g.add(box(0.56, 0.14, 1.2, marble, bx, by, brZ));
+      g.add(box(0.09, 0.24, 0.09, marble, bx, by + 0.2, brZ - 0.54));
+      g.add(box(0.09, 0.24, 0.09, marble, bx, by + 0.2, brZ + 0.54));
+      g.add(box(0.22, 0.24, 1.02, CM(0x3a4a55), bx, by - 0.22, brZ));
     }
-    // 佛香阁
-    g.add(tbox(3.6, 0.6, 3.6, 'stone_bricks', 3.2, 0.5, -2.0, { tile: 1.0 }));
-    const tiers = 3 + Math.min(2, lv);
+    for (let s = -1; s <= 1; s += 2) {
+      for (let i = 0; i < 6; i++) {
+        const x1 = 1.95 + i * 0.5, x2 = x1 + 0.5;
+        const y1 = gY + 0.3 + Math.sin((i / 6) * Math.PI) * 0.42, y2 = gY + 0.3 + Math.sin(((i + 1) / 6) * Math.PI) * 0.42;
+        const len = Math.hypot(x2 - x1, y2 - y1);
+        const rail = box(len, 0.07, 0.07, marble, (x1 + x2) / 2, (y1 + y2) / 2 + 0.14, brZ + s * 0.54);
+        rail.rotation.z = Math.atan2(y2 - y1, x2 - x1);
+        g.add(rail);
+      }
+    }
+    stoneLion(g, 1.7, gY, brZ, 0.48);
+    stoneLion(g, 3.62, gY, brZ, 0.48);
+    // 湖心岛 + 小亭
+    g.add(cyl(1.0, 1.05, 0.3, 14, CM(C.stone), 4.2, gY + 0.1, brZ));
+    g.add(cyl(0.85, 0.9, 0.12, 14, CM(0x5f9a55), 4.2, gY + 0.3, brZ));
+    const islandY = gY + 0.36;
+    [[-0.46, -0.46], [0.46, -0.46], [-0.46, 0.46], [0.46, 0.46]].forEach(function (c) {
+      g.add(cyl(0.06, 0.07, 1.0, 6, C.red, 4.2 + c[0], islandY + 0.5, brZ + c[1]));
+    });
+    g.add(box(1.25, 0.08, 1.25, goldDk, 4.2, islandY + 0.96, brZ));
+    const isg = new T.Group(); isg.position.set(4.2, 0, brZ);
+    spireRoof(isg, 0.98, 0.62, 4, 'gold', islandY + 1.0, { rim: C.green });
+    g.add(isg);
+    // —— 万寿山 ——
+    const hillX = -1.2, hillZ = -2.35;
+    g.add(cyl(2.1, 2.35, 0.4, 20, CM(0x5b7d48), hillX, gY + 0.15, hillZ));
+    g.add(cyl(1.75, 2.0, 0.45, 20, CM(0x547846), hillX, gY + 0.56, hillZ));
+    g.add(cyl(1.35, 1.65, 0.45, 20, CM(0x4d6f40), hillX, gY + 0.99, hillZ));
+    g.add(cyl(0.95, 1.25, 0.38, 20, CM(0x6b8f55), hillX, gY + 1.38, hillZ));
+    const hillTop = gY + 1.57;
+    stonePile(g, hillX - 1.95, hillZ + 0.45, 0.42, gY + 0.5);
+    stonePile(g, hillX + 1.85, hillZ + 0.35, 0.38, gY + 0.46);
+    // 登山石阶（自山脚到山顶）
+    for (let i = 0; i < 6; i++) {
+      g.add(box(1.05, 0.14, 0.28, marble, hillX, gY + 0.2 + i * 0.26, hillZ + 1.85 - i * 0.26));
+    }
+    // —— 佛香阁（八角楼阁，层数随等级 3~5 层） ——
+    const tiers = 2 + lv;
+    g.add(tbox(2.3, 0.32, 2.3, 'white_wool', hillX, hillTop + 0.16, hillZ, { tile: 1.2 }));
+    const fxY = hillTop + 0.32;
+    let fy = fxY;
     for (let t = 0; t < tiers; t++) {
-      const w = 2.8 - t * 0.3, y = 0.85 + t * 1.45;
-      g.add(pbox(w, 1.25, w, 3.2, y + 0.65, -2.0, 1.6));
-      addRoof(g, w + 0.6, w + 0.6, 0.75, 'green', y + 1.32, { ridge: C.gold });
+      const r = 0.95 - t * 0.12;
+      const h = t === tiers - 1 ? 0.85 : 0.95;
+      g.add(cyl(r, r + 0.04, h, 8, C.red, hillX, fy + h / 2, hillZ));
+      for (let k = 0; k < 4; k++) {
+        const a = k * Math.PI / 2 + Math.PI / 4;
+        const wm = new T.Mesh(new T.PlaneGeometry(0.28, 0.4), X().latticeMat(true));
+        wm.position.set(hillX + Math.cos(a) * (r * 0.99), fy + h * 0.55, hillZ + Math.sin(a) * (r * 0.99));
+        wm.rotation.y = -a + Math.PI / 2;
+        g.add(wm);
+      }
+      const topY = fy + h;
+      const rg = new T.Group(); rg.position.set(hillX, 0, hillZ);
+      spireRoof(rg, r + 0.5, 0.5, 8, 'green', topY - 0.06, { rim: C.gold, finial: t === tiers - 1 });
+      g.add(rg);
+      fy = topY + 0.24;
     }
-    plaque(g, '颐和园', 1.7, 0.52, 3.2, 1.7, -0.1);
-    // 长廊
-    for (let i = 0; i < 8; i++) {
-      g.add(cyl(0.06, 0.07, 1.15, 6, C.red, -4.6 + i * 1.1, 1.05, 3.2));
+    banner(g, '佛香阁', 0.42, 1.25, hillX, fxY + 0.62, hillZ + 0.99, { bg: '#1f5a3c', fg: '#f6d98a' });
+    // —— 排云殿（山腰平台） ——
+    const paiX = hillX, paiZ = -1.35;
+    g.add(tbox(2.3, 0.9, 1.4, 'white_wool', paiX, gY + 0.55, paiZ, { tile: 1.2 }));
+    g.add(pbox(1.75, 0.85, 1.0, paiX, gY + 1.42, paiZ, 1.4));
+    const pg2 = new T.Group(); pg2.position.set(paiX, 0, paiZ);
+    addRoof(pg2, 2.35, 1.5, 0.52, 'gold', gY + 1.82, { ridge: C.gold, eave: C.green });
+    g.add(pg2);
+    door(g, 0.6, 0.68, paiX, gY + 1.02, paiZ + 0.52, { frame: C.redDk, leaf: C.red, stud: C.gold });
+    plaque(g, '排云殿', 0.82, 0.27, paiX, gY + 1.74, paiZ + 0.6);
+    // —— 长廊（沿南岸，朱柱绿瓦彩画） ——
+    const corZ = 3.95;
+    for (let i = 0; i <= 7; i++) {
+      const cx = -3.6 + i * 0.76;
+      g.add(cyl(0.055, 0.065, 1.6, 6, C.red, cx, gY + 0.8, corZ + 0.42));
+      g.add(cyl(0.055, 0.065, 1.6, 6, C.red, cx, gY + 0.8, corZ - 0.42));
     }
-    addRoof(g, 8.8, 1.2, 0.7, 'green', 1.65);
-    for (let i = 0; i < 5; i++) miniTree(g, 3.8 + (i % 2) * 1.2, 1.3 + i * 1.2, i % 2 ? 'oak_leaves' : 'azalea_leaves', 0.8);
+    g.add(box(5.9, 0.12, 0.1, CM(C.teal), -0.92, gY + 1.56, corZ + 0.42));
+    g.add(box(5.9, 0.12, 0.1, CM(C.teal), -0.92, gY + 1.56, corZ - 0.42));
+    g.add(box(5.9, 0.08, 0.34, CM(C.redDk), -0.92, gY + 0.42, corZ + 0.42));
+    const cg = new T.Group(); cg.position.set(-0.92, 0, corZ);
+    addRoof(cg, 6.3, 1.25, 0.55, 'green', gY + 1.6, { ridge: C.gold, eave: C.goldDk });
+    g.add(cg);
+    // —— 石舫（清晏舫） ——
+    const shX = 2.95, shZ = 2.95;
+    g.add(box(2.0, 0.3, 0.8, marble, shX, gY + 0.12, shZ));
+    g.add(mesh(new T.ConeGeometry(0.4, 0.9, 6), marble, shX + 1.25, gY + 0.12, shZ, { rotZ: -Math.PI / 2 }));
+    g.add(box(1.5, 0.3, 0.72, CM(C.stone), shX, gY + 0.38, shZ));
+    [[-0.5, -0.28], [0.5, -0.28], [-0.5, 0.28], [0.5, 0.28]].forEach(function (c) {
+      g.add(cyl(0.045, 0.05, 0.85, 6, C.red, shX + c[0], gY + 0.95, shZ + c[1]));
+    });
+    const shg = new T.Group(); shg.position.set(shX, 0, shZ);
+    spireRoof(shg, 0.82, 0.48, 4, 'gold', gY + 1.36, { rim: C.green, finial: false });
+    g.add(shg);
+    // —— 东宫门 ——
+    const gmX = 4.5, gmZ = 3.65;
+    g.add(tbox(2.0, 0.3, 1.3, 'stone_bricks', gmX, gY + 0.15, gmZ, { tile: 1.1 }));
+    g.add(tbox(1.6, 1.35, 0.7, 'red_wool', gmX, gY + 0.975, gmZ, { tile: 1.2 }));
+    const gmg = new T.Group(); gmg.position.set(gmX, 0, gmZ);
+    addRoof(gmg, 2.2, 1.15, 0.55, 'gold', gY + 1.65, { ridge: C.gold, eave: C.green });
+    g.add(gmg);
+    door(g, 0.8, 1.0, gmX, gY + 0.32, gmZ + 0.37, { frame: C.redDk, leaf: C.red, stud: C.gold });
+    plaque(g, '颐和园', 1.25, 0.38, gmX, gY + 1.48, gmZ + 0.38);
+    // —— 东南小亭 ——
+    const tX = 4.55, tZ = -2.6;
+    [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]].forEach(function (c) {
+      g.add(cyl(0.055, 0.065, 1.05, 6, C.red, tX + c[0], gY + 0.52, tZ + c[1]));
+    });
+    const tg = new T.Group(); tg.position.set(tX, 0, tZ);
+    spireRoof(tg, 0.85, 0.58, 4, 'green', gY + 1.04, { rim: C.gold });
+    g.add(tg);
+    // —— 垂柳与花木 ——
+    willow(g, -4.5, -1.9, 0.62);
+    willow(g, -4.4, 0.9, 0.58);
+    miniTree(g, 1.6, -3.3, 'spruce_leaves', 0.62);
+    miniTree(g, 5.0, -0.8, 'azalea_leaves', 0.55);
+    miniTree(g, 2.7, 4.0, 'oak_leaves', 0.55);
+    miniTree(g, -4.2, 3.9, 'azalea_leaves', 0.5);
+    flower(g, 'poppy', -4.0, 2.9, 0.7, gY);
+    flower(g, 'dandelion', -3.2, 3.2, 0.7, gY);
+    flower(g, 'cornflower', 3.4, -0.6, 0.7, gY);
+    flower(g, 'oxeye_daisy', 1.9, -2.2, 0.7, gY);
     return g;
   };
 

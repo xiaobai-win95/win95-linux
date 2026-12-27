@@ -91,11 +91,12 @@ func TestWeChatBox64SourceIsPinnedAndBuiltForMuslARM64(t *testing.T) {
 	setup := readWeChatScript(t, "win95-wechat-wine-setup")
 	common := readWeChatScript(t, "win95-wechat-wine-common")
 	for _, want := range []string{
-		"BOX64_TAG=v0.4.5-1",
-		"BOX64_COMMIT=e99ca51299ec897e6a96da6d00983d90406a836f",
-		"BOX64_SHA256=b92b91ad062568f280b449375ea9d6085bff13957285a3fc3b45cbd6d8fe210c",
-		"-DARM_DYNAREC=ON -DNOGIT=1",
+		"BOX64_TAG=v0.4.5-musl-1",
+		"BOX64_COMMIT=f40f64835530cf797beb17cdf0e612d0f62a0d94",
+		"BOX64_SHA256=aea64cf8deaa409f052869997eb2e7275a213d0b715c8d60b8ef60d03337e588",
+		"-DARM_DYNAREC=ON -DNOGIT=1 -DCI=ON",
 		"build-base cmake python3 linux-headers",
+		"musl-fts-dev",
 		"apk del .win95-box64-build",
 		"/lib/ld-musl-aarch64.so.1",
 	} {
@@ -105,6 +106,9 @@ func TestWeChatBox64SourceIsPinnedAndBuiltForMuslARM64(t *testing.T) {
 	}
 	if strings.Contains(setup, "86b0177a4fcdbc46d7724359ee10373dbe1af439b29df8a920bf520df07ed0a7") {
 		t.Fatal("installer contains the incomplete archive hash")
+	}
+	if strings.Contains(setup+common, "e99ca51299ec897e6a96da6d00983d90406a836f") || strings.Contains(setup+common, "ptitSeb/box64") {
+		t.Fatal("installer still pins the glibc-only Box64 source")
 	}
 }
 

@@ -16,10 +16,10 @@ BIN="$ROOT/build/bin"
 OUT="$ROOT/out"
 ESP="$ROOT/build/esp-installer.img"
 IMAGE="$OUT/win95-installer-aarch64.img"
-VERSION="${VERSION:-26.9}"
+VERSION="${VERSION:-26.10}"
 BUILD_DATE="${BUILD_DATE:-$(date +%Y-%m-%d)}"
 OTA_NAME="win95-ota-${VERSION}-aarch64.tar.gz"
-OTA_NOTES="${OTA_NOTES:-Windows 95 Linux 26.9 系统更新：新增「MC龙之崛起」游戏入口（开始 → 程序 / 游戏菜单 / 运行命令 mcdragon，自动检测或解压 Linux ARM64 安装包，首次运行自动准备 Arch Linux ARM glibc 子系统与 Electron 依赖，并在 X11 嵌套代理中启动）；嵌套系统沙盒拥有独立家目录、共享文件夹与最多 3 层嵌套；Box64 源码多镜像下载与 CMake 4 / GCC 14+ 编译兼容；桌面背景缓存与嵌套渲染等性能优化。}"
+OTA_NOTES="${OTA_NOTES:-Windows 95 Linux 26.10 系统更新：OTA 升级保留用户账户与登录配置（普通用户、root 密码、登录开关不再被清空）；修复 Box64 在 musl 上的编译失败（改用支持 musl 的源码分支并补齐依赖，重试即可成功）；方块世界 95 改为鼠标转视角并修正左右方向、右键/F 放置方块、Q 丢弃物品并可拾回；浏览器升级到现代协议（HTTP/2、TLS 1.2+、gzip/deflate/brotli/zstd 解压、现代 UA、data: 页面）；新增中文版 Windows XP 沙盒（Box64 + Wine 11 隔离前缀，内置现代浏览器入口）；MC龙之崛起更新到 v0.8（无限存档与自动/手动保存、棉绵、联机共建与互访、贸易站与商队、伐木场/煤矿厂/铁矿厂/布庄、洞穴探险、钓鱼老头，以及奇迹建筑修复与重制）。}"
 REPO_SLUG="${REPO_SLUG:-xiaobai-win95/win95-linux}"
 MEDIA_MANIFEST="$ROOT/assets/cache/media-apks.sha256"
 MEDIA_REPO="https://dl-cdn.alpinelinux.org/alpine/v3.24"
@@ -78,7 +78,7 @@ mkdir -p "$ROOTFS"/dev "$ROOTFS"/proc "$ROOTFS"/sys "$ROOTFS"/tmp "$ROOTFS"/run 
 mkdir -p "$ROOTFS/root/文档" "$ROOTFS/root/下载" "$ROOTFS/root/桌面" "$ROOTFS/root/图片" "$ROOTFS/root/录像"
 "$BIN/libdeps" -out "$ROOT/build/media-libcheck" -r "$ROOTFS" \
   "$ROOTFS/usr/bin/ffmpeg" "$ROOTFS/usr/bin/ffplay"
-chmod 0755 "$ROOTFS/etc/init.d/rcS" "$ROOTFS/etc/udhcpc.script" "$ROOTFS/usr/bin/startgui" "$ROOTFS/usr/bin/switch-to-xfce" "$ROOTFS/usr/bin/switch-to-win95" "$ROOTFS/usr/bin/win95-clipd" "$ROOTFS/usr/bin/win95-notify" "$ROOTFS/usr/bin/win95-xfce-app" "$ROOTFS/usr/bin/win95-x11-setup" "$ROOTFS/usr/bin/win95-download-watch" "$ROOTFS/usr/bin/win95-install-status" "$ROOTFS/usr/bin/win95-arch-bootstrap" "$ROOTFS/usr/bin/win95-arch-mounts" "$ROOTFS/usr/bin/win95-arch-umount" "$ROOTFS/usr/bin/win95-arch-repair" "$ROOTFS/usr/bin/pacman" "$ROOTFS/usr/bin/win95-arch-run" "$ROOTFS/usr/bin/win95-wechat" "$ROOTFS/usr/bin/win95-wechat-setup" "$ROOTFS/usr/bin/win95-wechat-run" "$ROOTFS/usr/bin/win95-wechat-install" "$ROOTFS/usr/bin/win95-wechat-wine-common" "$ROOTFS/usr/bin/win95-wechat-wine-setup" "$ROOTFS/usr/bin/win95-wechat-wine-run" "$ROOTFS/usr/bin/win95-win11-sandbox" "$ROOTFS/usr/bin/win95-wechat-musl-setup" "$ROOTFS/usr/bin/win95-wechat-musl-run"
+chmod 0755 "$ROOTFS/etc/init.d/rcS" "$ROOTFS/etc/udhcpc.script" "$ROOTFS/usr/bin/startgui" "$ROOTFS/usr/bin/switch-to-xfce" "$ROOTFS/usr/bin/switch-to-win95" "$ROOTFS/usr/bin/win95-clipd" "$ROOTFS/usr/bin/win95-notify" "$ROOTFS/usr/bin/win95-xfce-app" "$ROOTFS/usr/bin/win95-x11-setup" "$ROOTFS/usr/bin/win95-download-watch" "$ROOTFS/usr/bin/win95-install-status" "$ROOTFS/usr/bin/win95-arch-bootstrap" "$ROOTFS/usr/bin/win95-arch-mounts" "$ROOTFS/usr/bin/win95-arch-umount" "$ROOTFS/usr/bin/win95-arch-repair" "$ROOTFS/usr/bin/pacman" "$ROOTFS/usr/bin/win95-arch-run" "$ROOTFS/usr/bin/win95-wechat" "$ROOTFS/usr/bin/win95-wechat-setup" "$ROOTFS/usr/bin/win95-wechat-run" "$ROOTFS/usr/bin/win95-wechat-install" "$ROOTFS/usr/bin/win95-wechat-wine-common" "$ROOTFS/usr/bin/win95-wechat-wine-setup" "$ROOTFS/usr/bin/win95-wechat-wine-run" "$ROOTFS/usr/bin/win95-win11-sandbox" "$ROOTFS/usr/bin/win95-winxp-sandbox" "$ROOTFS/usr/bin/win95-wechat-musl-setup" "$ROOTFS/usr/bin/win95-wechat-musl-run"
 chmod 0755 "$ROOTFS/root/桌面/切换到 Win95 桌面.desktop" "$ROOTFS/root/桌面/alpine-install-xfce4.sh"
 chmod 0700 "$ROOTFS/root"
 printf 'VERSION=%s\nBUILD=%s\nSLOT_LAYOUT=super-v1\n' "$VERSION" "$BUILD_DATE" > "$ROOTFS/etc/win95-version"
@@ -214,7 +214,7 @@ for entry in "$STAGE/initrd-installer.img:安装器" "$STAGE/initrd-installed.im
 		esac
 	done
 done
-tar -tzf "$STAGE/rootfs.tar.gz" | grep -E '^\./(sbin/init|usr/bin/win95gui|usr/bin/ffmpeg|usr/bin/ffplay|usr/bin/startgui|usr/bin/switch-to-xfce|usr/bin/switch-to-win95|usr/bin/win95-clipd|usr/bin/win95-notify|usr/bin/win95-xfce-app|usr/bin/win95-x11-setup|usr/bin/win95-download-watch|usr/bin/win95-install-status|usr/bin/win95-office-setup|usr/bin/win95-arch-bootstrap|usr/bin/win95-arch-mounts|usr/bin/win95-arch-umount|usr/bin/win95-arch-repair|usr/bin/pacman|usr/bin/win95-arch-run|usr/bin/win95-wechat|usr/bin/win95-wechat-setup|usr/bin/win95-wechat-run|usr/bin/win95-wechat-install|usr/bin/win95-wechat-wine-common|usr/bin/win95-wechat-wine-setup|usr/bin/win95-wechat-wine-run|usr/bin/win95-win11-sandbox|usr/bin/win95-wechat-musl-setup|usr/bin/win95-wechat-musl-run|etc/inittab|etc/init\.d/rcS|etc/asound\.conf|etc/win95-version|root/\.config/autostart/win95-clipd\.desktop|root/\.config/autostart/win95-download-watch\.desktop|root/\.config/user-dirs\.dirs|root/桌面/切换到 Win95 桌面\.desktop|root/桌面/alpine-install-xfce4\.sh)$' | sort
+tar -tzf "$STAGE/rootfs.tar.gz" | grep -E '^\./(sbin/init|usr/bin/win95gui|usr/bin/ffmpeg|usr/bin/ffplay|usr/bin/startgui|usr/bin/switch-to-xfce|usr/bin/switch-to-win95|usr/bin/win95-clipd|usr/bin/win95-notify|usr/bin/win95-xfce-app|usr/bin/win95-x11-setup|usr/bin/win95-download-watch|usr/bin/win95-install-status|usr/bin/win95-office-setup|usr/bin/win95-arch-bootstrap|usr/bin/win95-arch-mounts|usr/bin/win95-arch-umount|usr/bin/win95-arch-repair|usr/bin/pacman|usr/bin/win95-arch-run|usr/bin/win95-wechat|usr/bin/win95-wechat-setup|usr/bin/win95-wechat-run|usr/bin/win95-wechat-install|usr/bin/win95-wechat-wine-common|usr/bin/win95-wechat-wine-setup|usr/bin/win95-wechat-wine-run|usr/bin/win95-win11-sandbox|usr/bin/win95-winxp-sandbox|usr/bin/win95-wechat-musl-setup|usr/bin/win95-wechat-musl-run|etc/inittab|etc/init\.d/rcS|etc/asound\.conf|etc/win95-version|root/\.config/autostart/win95-clipd\.desktop|root/\.config/autostart/win95-download-watch\.desktop|root/\.config/user-dirs\.dirs|root/桌面/切换到 Win95 桌面\.desktop|root/桌面/alpine-install-xfce4\.sh)$' | sort
 tar -tzf "$OUT/$OTA_NAME" | grep -qx 'manifest.json'
 tar -tzf "$OUT/$OTA_NAME" | grep -qx 'rootfs.tar.gz'
 grep -q "\"version\": \"$VERSION\"" "$OUT/latest.json"

@@ -1373,7 +1373,7 @@ func fetchImageResource(raw string) (*bImage, error) {
 			ext = "." + mimeType
 		}
 	} else {
-		client := &http.Client{Timeout: 20 * time.Second}
+		client := browserImageHTTP
 		if strings.HasPrefix(lower, "file://") {
 			p := strings.TrimPrefix(raw, "file://")
 			if u, err := url.Parse(raw); err == nil {
@@ -1393,8 +1393,7 @@ func fetchImageResource(raw string) (*bImage, error) {
 			if err != nil {
 				return nil, err
 			}
-			req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux aarch64) Win95Browser/26.5")
-			req.Header.Set("Accept", "image/*,*/*;q=0.8")
+			req.Header.Set("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
 			resp, err := client.Do(req)
 			if err != nil {
 				return nil, err
@@ -2324,7 +2323,7 @@ func normalizeURL(raw string) string {
 		return "about:home"
 	}
 	lower := strings.ToLower(s)
-	for _, p := range []string{"http://", "https://", "file://", "about:", "mailto:"} {
+	for _, p := range []string{"http://", "https://", "file://", "about:", "mailto:", "data:"} {
 		if strings.HasPrefix(lower, p) {
 			return s
 		}
@@ -2419,6 +2418,8 @@ func fetchPage(raw string, forceDownload bool) fetchResult {
 		return res
 	case strings.HasPrefix(lower, "file://"):
 		return fetchFile(raw, forceDownload)
+	case strings.HasPrefix(lower, "data:"):
+		return fetchDataURL(raw)
 	case strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://"):
 		return fetchHTTP(raw, forceDownload)
 	}
@@ -2426,9 +2427,10 @@ func fetchPage(raw string, forceDownload bool) fetchResult {
 	return res
 }
 
-var browserHTTP = &http.Client{
-	Timeout: 30 * time.Second,
-}
+var browserHTTP = newBrowserHTTPClient(30 * time.Second)
+
+// browserImageHTTP shares the modern protocol stack for image downloads.
+var browserImageHTTP = newBrowserHTTPClient(20 * time.Second)
 
 func fetchHTTP(raw string, forceDownload bool) fetchResult {
 	res := fetchResult{finalURL: raw}
@@ -2437,8 +2439,7 @@ func fetchHTTP(raw string, forceDownload bool) fetchResult {
 		res.err = fmt.Errorf("地址无效: %v", err)
 		return res
 	}
-	req.Header.Set("User-Agent", "Win95LinuxBrowser/1.0 (ARM64)")
-	req.Header.Set("Accept", "text/html,text/plain;q=0.9,*/*;q=0.8")
+	req.Header.Set("Accept", browserAcceptHTML)
 	resp, err := browserHTTP.Do(req)
 	if err != nil {
 		res.err = fmt.Errorf("网络错误: %v", err)

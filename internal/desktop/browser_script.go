@@ -839,7 +839,6 @@ func fetchExternalScript(raw string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("地址无效: %v", err)
 	}
-	req.Header.Set("User-Agent", "Win95LinuxBrowser/1.0 (ARM64)")
 	req.Header.Set("Accept", "application/javascript,text/javascript,*/*;q=0.5")
 	resp, err := browserHTTP.Do(req)
 	if err != nil {

@@ -7,15 +7,41 @@ const vm = require('vm');
 let pass = 0, fail = 0;
 function ok(cond, msg) { if (cond) { pass++; } else { fail++; console.error('  ✗ ' + msg); } }
 
-// 轻量 THREE mock：脚本顶层只用到材质/几何构造，不真正建网格
+// 轻量 THREE mock：脚本顶层只用到材质/几何构造；支持 Group/Mesh/几何体，便于真正跑一遍建筑建模
 const fakeMat = function () { return {}; };
+function fakeGeo() {
+  return {
+    attributes: { uv: { count: 24, setXY() {}, getX() { return 0; }, getY() { return 0; }, setX() {}, setY() {} } },
+    setAttribute() {}, computeVertexNormals() {}, setIndex() {}, dispose() {}
+  };
+}
+function fakeObj() {
+  return {
+    position: { x: 0, y: 0, z: 0, set(a, b, c) { this.x = a; this.y = b; this.z = c; } },
+    rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1, set(a, b, c) { this.x = a; this.y = b; this.z = c; }, setScalar(v) { this.x = this.y = this.z = v; } },
+    children: [], userData: {}, castShadow: false, receiveShadow: false, isMesh: false,
+    add(c) { this.children.push(c); return this; },
+    traverse(fn) { fn(this); this.children.forEach(c => (c && c.traverse ? c.traverse(fn) : fn(c))); }
+  };
+}
 const THREE = {
-  MeshLambertMaterial: fakeMat, MeshBasicMaterial: fakeMat, Mesh: function () { return {}; },
-  Color: function () {}, CylinderGeometry: function () {}, BoxGeometry: function () {},
-  Vector3: function () { return {}; }, Vector2: function () { return {}; }, Raycaster: function () { return {}; }
+  MeshLambertMaterial: fakeMat, MeshBasicMaterial: fakeMat,
+  Mesh: function (geo, mat) { const o = fakeObj(); o.geometry = geo; o.material = mat; o.isMesh = true; return o; },
+  Group: function () { return fakeObj(); },
+  Color: function () {},
+  CylinderGeometry: fakeGeo, BoxGeometry: fakeGeo, ConeGeometry: fakeGeo, SphereGeometry: fakeGeo,
+  PlaneGeometry: fakeGeo, CircleGeometry: fakeGeo, TorusGeometry: fakeGeo, DodecahedronGeometry: fakeGeo,
+  BufferGeometry: function () { return fakeGeo(); }, Float32BufferAttribute: function () {},
+  Vector3: function () { return { set: function () {} }; }, Vector2: function () { return {}; }, Raycaster: function () { return {}; }
 };
+const fakeTexMat = { isMaterial: true };
 const sandbox = { window: {}, document: { createElement: () => ({ getContext: () => ({}) }), getElementById: () => null }, console, THREE };
 sandbox.window.THREE = THREE;
+sandbox.window.MCTex = {
+  mat: () => fakeTexMat, plantMat: () => fakeTexMat, plasterMat: () => fakeTexMat,
+  roofMat: () => fakeTexMat, latticeMat: () => fakeTexMat, plaqueMat: () => fakeTexMat,
+  bannerMat: () => fakeTexMat
+};
 sandbox.self = sandbox.window;
 vm.createContext(sandbox);
 const jsDir = path.join(__dirname, '..', 'src', 'js');
@@ -62,7 +88,7 @@ Maps.all.forEach(m => {
 });
 
 console.log('== 建筑数据 ==');
-ok(B.DEFS.length === 21, '应有 21 种建筑/设施，实际 ' + B.DEFS.length);
+ok(B.DEFS.length === 26, '应有 26 种建筑/设施，实际 ' + B.DEFS.length);
 const ids = B.DEFS.map(d => d.id);
 ok(new Set(ids).size === ids.length, '建筑 id 不重复');
 ['road', 'bridge', 'farm', 'house', 'pavilion', 'teahouse', 'mill', 'shop', 'garden', 'clinic', 'bank', 'park', 'attic', 'gate']
@@ -295,9 +321,21 @@ sandbox.localStorage = {
 };
 sandbox.performance = { now: () => 0 };
 sandbox.window.addEventListener = function () {};
-sandbox.window.MCWorld = function () { this.keepOuts = []; this.obstacles = []; };
+sandbox.window.MCWorld = function () {
+  this.keepOuts = []; this.obstacles = [];
+  this.terrain = { heightAt: function () { return 1; } };
+  this.camera = { position: { set: function () {} }, lookAt: function () {} };
+  this.npc = { setPortals: function () {}, setPopulation: function () {} };
+};
+sandbox.window.MCWorld.prototype.loadMap = function () {};
+sandbox.window.MCWorld.prototype.setGhost = function () {};
+sandbox.window.MCWorld.prototype.setSunTarget = function () {};
+sandbox.window.MCWorld.prototype.hideGhost = function () {};
+sandbox.window.MCWorld.prototype.addMianmian = function () {};
 sandbox.window.MCUI = function () {};
-sandbox.window.MCCases = { Class: function (g) { this.game = g; } };
+sandbox.window.MCCases = { Class: function (g) { this.game = g; this.records = []; this.nextId = 1; } };
+sandbox.window.MCCases.Class.prototype.clear = function () {};
+sandbox.window.MCCases.Class.prototype.update = function () {};
 let gameCode = fs.readFileSync(path.join(jsDir, 'game.js'), 'utf8');
 gameCode = gameCode.replace('// 启动', 'global.__MCGameCtor = Game;\n  // 启动');
 vm.runInContext(gameCode, sandbox, { filename: 'game.js' });
@@ -307,7 +345,8 @@ const mg = new Game();
 ok(mg.mianmianLimit === 10 && mg.MIANMIAN_MAX === 10, '默认棉绵上限为每图 10 只');
 ok(mg.MIANMIAN_MAX_PRESETS.join(',') === '10,20,50,100', '预设档位为 10/20/50/100');
 ok(mg.mianmianLimitText() === '每图至多 10 只', '默认上限文案正确');
-ok(store['mcdragonrising.v0.7.settings'] === undefined, '未改设置时不写本地存储');
+ok(mg.autoSaveEnabled === true, '默认开启自动存档');
+ok(store['mcdragonrising.v0.8.settings'] === undefined, '未改设置时不写本地存储');
 
 // 找一块可放置棉绵的陆地
 const terrain = Maps.terrain(mg.currentMapId);
@@ -324,6 +363,12 @@ mg._idxCache = {};
 const md = mg.mapData(mg.currentMapId);
 md.mianmians = [];
 ok(mg.validateMianmian(spot.x, spot.z).ok === true, '空地可放置棉绵');
+// v0.8：棉绵可以放在道路上
+md.roads = [[spot.x, spot.z]];
+mg._idxCache = {};
+ok(mg.validateMianmian(spot.x, spot.z).ok === true, '道路格可以放置棉绵');
+md.roads = [];
+mg._idxCache = {};
 for (let i = 0; i < 10; i++) md.mianmians.push({ id: 'T' + i, x: 500 + i, z: 500, lucky: false });
 const full10 = mg.validateMianmian(spot.x, spot.z);
 ok(full10.ok === false && /最多 10 只/.test(full10.reason), '默认上限 10 只：满额后拒绝并提示上限');
@@ -336,7 +381,7 @@ mg.ui = {
 };
 ok(mg.setMianmianLimit(0) === true && mg.mianmianLimit === 0, '可设为不限（0）');
 ok(mg.mianmianLimitText() === '每图不限数量', '不限时文案正确');
-ok(JSON.parse(store['mcdragonrising.v0.7.settings']).mianmianLimit === 0, '上限设置写入本地存储');
+ok(JSON.parse(store['mcdragonrising.v0.8.settings']).mianmianLimit === 0, '上限设置写入本地存储');
 ok(uiCalls.hint === 1 && uiCalls.sync === 1 && uiCalls.list === 1, '改上限后刷新光标提示/菜单/营造列表');
 ok(mg.validateMianmian(spot.x, spot.z).ok === true, '不限时已有 10 只仍可继续放置');
 for (let i = 0; i < 90; i++) md.mianmians.push({ id: 'U' + i, x: 600 + i, z: 600, lucky: false });
@@ -359,16 +404,244 @@ ok(mg.setMianmianLimit('25') === true && mg.mianmianLimit === 25, '字符串数�
 mg.setMianmianLimit(50);
 const mg2 = new Game();
 ok(mg2.mianmianLimit === 50, '重新进入游戏后读取已保存的上限（50 只）');
-store['mcdragonrising.v0.7.settings'] = JSON.stringify({ mianmianLimit: 30 });
+store['mcdragonrising.v0.8.settings'] = JSON.stringify({ mianmianLimit: 30 });
 mg.setMianmianLimit(70, true);
-ok(mg.mianmianLimit === 70 && JSON.parse(store['mcdragonrising.v0.7.settings']).mianmianLimit === 30, 'silent 模式只改内存值不写存储');
-store['mcdragonrising.v0.7.settings'] = '{坏数据';
+ok(mg.mianmianLimit === 70 && JSON.parse(store['mcdragonrising.v0.8.settings']).mianmianLimit === 30, 'silent 模式只改内存值不写存储');
+store['mcdragonrising.v0.8.settings'] = '{坏数据';
 const mg3 = new Game();
 ok(mg3.mianmianLimit === 10, '设置数据损坏时回退默认 10 只');
-store['mcdragonrising.v0.7.settings'] = JSON.stringify({ mianmianLimit: -5 });
+store['mcdragonrising.v0.8.settings'] = JSON.stringify({ mianmianLimit: -5 });
 const mg4 = new Game();
 ok(mg4.mianmianLimit === 10, '非法已存上限回退默认 10 只');
-delete store['mcdragonrising.v0.7.settings'];
+delete store['mcdragonrising.v0.8.settings'];
+
+function makeUIStub() {
+  const noop = function () {};
+  return {
+    updateStats: noop, updateCursorHint: noop, buildList: noop, mapList: noop, appendLog: noop,
+    renderLogAll: noop, renderBuffs: noop, renderQuest: noop, renderGoals: noop, renderNeeds: noop,
+    renderWonders: noop, renderCases: noop, renderTrade: noop, renderLogin: noop, renderPause: noop,
+    renderTax: noop, renderSlots: noop, renderDiplomacy: noop, renderCaves: noop, renderNetPeers: noop,
+    updateVisitBar: noop, syncMianmianLimit: noop, syncAutoSave: noop, hide: noop, show: noop,
+    openHelpRequest: noop, $: function () { return null; }
+  };
+}
+
+console.log('== v0.8：新建筑与物资产出 ==');
+['lumbermill', 'coalmine', 'ironmine', 'tradeStation', 'cavepost'].forEach(function (id) {
+  ok(!!B.get(id), '包含建筑 ' + id);
+});
+ok(B.get('lumbermill').name === '伐木场' && B.get('coalmine').name === '煤矿厂' && B.get('ironmine').name === '铁矿厂', '伐木场/煤矿厂/铁矿厂名称正确');
+ok(B.get('tradeStation').name === '贸易站' && B.get('cavepost').name === '探险营地', '贸易站/探险营地名称正确');
+ok(B.get('clothier').desc.indexOf('布匹') >= 0, '布庄说明提供布匹');
+const pg = new Game();
+pg.ui = makeUIStub();
+pg.mapData('jiangnan').buildings.push({ type: 'lumbermill', on: true, done: true, level: 1 });
+pg.tickGoods(4);
+ok(pg.inventory.wood === 12, '伐木场连通后产出木材（+2）');
+pg.mapData('jiangnan').buildings.push({ type: 'coalmine', on: true, done: true, level: 1 });
+pg.mapData('jiangnan').buildings.push({ type: 'ironmine', on: true, done: true, level: 1 });
+pg.mapData('jiangnan').buildings.push({ type: 'clothier', on: true, done: true, level: 1 });
+pg.tickGoods(10);
+ok(pg.inventory.coal >= 4 && pg.inventory.iron >= 3 && pg.inventory.cloth >= 8, '煤矿厂/铁矿厂/布庄持续产出煤、铁、布匹');
+const pg2 = new Game();
+pg2.ui = makeUIStub();
+pg2.mapData('jiangnan').buildings.push({ type: 'lumbermill', on: false, done: true });
+pg2.tickGoods(10);
+ok(pg2.inventory.wood === 10, '未连通道路的伐木场不产出');
+ok(pg2.inventory.coal === 0 && pg2.inventory.iron === 0 && pg2.inventory.gem === 0, '初始煤/铁/钻石为 0');
+
+console.log('== v0.8：洞穴与探险小队 ==');
+Maps.all.forEach(function (m) {
+  const cs = Maps.caves(m.id);
+  ok(cs.length === 3, m.name + ' 有 3 处洞穴');
+  cs.forEach(function (c) {
+    const h = Maps.terrain(m.id).heightAt(c.x, c.z);
+    ok(h >= 0.5 && h <= 3.0, m.name + ' 洞穴位于陆地 (' + c.x + ',' + c.z + ')');
+  });
+});
+const cg = new Game();
+cg.ui = makeUIStub();
+cg.silver = 500;
+const cr0 = cg.dispatchCaveTeam('jiangnan', 0);
+ok(cr0.ok === false && /探险营地/.test(cr0.reason), '未建探险营地不能派队');
+cg.mapData('jiangnan').buildings.push({ type: 'cavepost', on: true, done: true, x: 0, z: 0, x0: 0, x1: 1, z0: 0, z1: 1 });
+const cr1 = cg.dispatchCaveTeam('jiangnan', 0);
+ok(cr1.ok === true && cg.silver === 480 && cg.caveCooldown('jiangnan', 0) > 0, '派队探险扣 20 两并进入冷却');
+ok(cr1.outcome === 'nothing' || cr1.outcome === 'goods' || cr1.outcome === 'gem', '探险结果为一无所获/物资/钻石之一');
+const cr2 = cg.dispatchCaveTeam('jiangnan', 0);
+ok(cr2.ok === false && /尚未归来/.test(cr2.reason), '冷却中不能重复派队');
+cg.tickCaves(30);
+ok(cg.caveCooldown('jiangnan', 0) === 0, '冷却结束后可再次派队');
+ok(cg.dispatchCaveTeam('jiangnan', 9).ok === false, '不存在的洞穴被拒绝');
+
+console.log('== v0.8：外贸建交与商队 ==');
+const dg = new Game();
+dg.ui = makeUIStub();
+dg.silver = 1000;
+dg.inventory.cloth = 20; dg.inventory.grain = 20;
+ok(dg.foreignCities().length >= 4, '有多个外国城市');
+const dg1 = dg.giftCity('luoyang', 'cloth', 2);
+ok(dg1.ok && dg1.relation > 0 && dg.inventory.cloth === 18, '送礼扣除库存并提升关系');
+ok(dg1.liked === true, '赠送喜好物资标记为喜爱');
+const dgBad = dg.giftCity('luoyang', 'gem', 99);
+ok(dgBad.ok === false && /库存不足/.test(dgBad.reason), '库存不足时拒绝送礼');
+let est = false;
+for (let i = 0; i < 40 && !est; i++) {
+  dg.inventory.cloth += 5;
+  const r = dg.giftCity('luoyang', 'cloth', 2);
+  if (r.established) est = true;
+}
+ok(est && dg.cityState('luoyang').established === true, '关系足够后成功建交');
+ok(dg.giftCity('luoyang', 'cloth', 1).ok === false, '已建交城市无需再送礼');
+const gs = dg.giftSilver('jinling', 50);
+ok(gs.ok && dg.silver === 950 && dg.cityState('jinling').relation === 5, '送银 50 两提升 5 点关系');
+dg.caravans = [];
+dg.caravanTimer = 0;
+dg.mapData('jiangnan').buildings.push({ type: 'tradeStation', on: true, done: true, x: 0, z: 0, x0: 0, x1: 1, z0: 0, z1: 1 });
+dg.tickCaravans(0.1);
+ok(dg.caravans.length === 1, '建交 + 贸易站后商队来访');
+const cv = dg.caravans[0];
+const silverBefore = dg.silver, invBefore = dg.inventory[cv.good] || 0;
+ok(dg.acceptCaravan(cv.id) === true && dg.silver === silverBefore - cv.wantSilver && dg.inventory[cv.good] === invBefore + cv.count, '与商队成交扣银两得特产');
+ok(dg.acceptCaravan('nope') === false, '不存在的商队被拒绝');
+const dg2 = new Game();
+dg2.ui = makeUIStub();
+dg2.caravans = [];
+dg2.cityState('luoyang').established = true;
+dg2.caravanTimer = 0;
+dg2.tickCaravans(1);
+ok(dg2.caravans.length === 0, '没有贸易站时商队不来访');
+
+console.log('== v0.8：无限存档系统 ==');
+const sg = new Game();
+sg.ui = makeUIStub();
+sg.silver = 777;
+sg.mapData('jiangnan').mianmians = [{ id: 'M9', x: 5, z: 6, lucky: false }];
+const s1 = sg.saveNew('第一城');
+ok(!!s1 && sg.listSaves().length === 1, '保存为新存档');
+ok(sg.listSaves()[0].name === '第一城' && sg.listSaves()[0].mianmians === 1, '存档列表显示名称与棉绵数');
+sg.silver = 888;
+const s2 = sg.saveNew('');
+ok(!!s2 && sg.listSaves().length === 2, '再次保存新建第二个存档（不覆盖）');
+ok(sg.saveMeta(s1.id).silver === 777 && sg.saveMeta(s2.id).silver === 888, '旧存档内容未被覆盖');
+const dup = sg.duplicateSave(s1.id);
+ok(!!dup && sg.listSaves().length === 3 && dup.name.indexOf('副本') >= 0, '复制存档新增独立存档');
+ok(sg.readSave(dup.id).silver === 777, '复制出的存档内容与原存档一致');
+ok(sg.loadSave(s2.id) === true && sg.silver === 888, '读取指定存档恢复银两');
+const d1 = sg.readSave(s1.id);
+ok(d1 && d1.mapsData.jiangnan.mianmians.length === 1 && d1.mapsData.jiangnan.mianmians[0].id === 'M9', '存档保留棉绵数据');
+sg.deleteSave(s1.id);
+ok(sg.listSaves().length === 2 && !sg.readSave(s1.id), '删除存档');
+// 自动存档：每 3 秒新建一个，不覆盖
+sg.autoSaveEnabled = true; sg.paused = false; sg.gameOver = false;
+sg._autoSaveAt = 1000;
+const a0 = sg.listSaves().length;
+ok(sg.autoSaveTick(2000) === null, '未满 3 秒不自动存档');
+const a1 = sg.autoSaveTick(4000);
+ok(!!a1 && a1.auto === true && sg.listSaves().length === a0 + 1, '满 3 秒新建一个自动存档');
+const a2 = sg.autoSaveTick(7000);
+ok(!!a2 && a2.id !== a1.id && sg.listSaves().length === a0 + 2, '每 3 秒各新建一个自动存档，互不覆盖');
+ok(sg.listSaves().filter(function (m) { return m.auto; }).every(function (m) { return m.name.indexOf('自动存档') === 0; }), '自动存档自动命名');
+sg.setAutoSave(false);
+const a3 = sg.autoSaveTick(20000);
+ok(a3 === null && sg.listSaves().length === a0 + 2, '关闭自动存档后不再自动新建');
+ok(JSON.parse(store['mcdragonrising.v0.8.settings']).autoSaveEnabled === false, '自动存档开关写入设置');
+sg.setAutoSave(true, true);
+ok(sg.autoSaveEnabled === true, '可重新开启自动存档');
+// 迁移旧版 v0.7 存档
+const migStore = {};
+sandbox.localStorage = {
+  getItem: k => (Object.prototype.hasOwnProperty.call(migStore, k) ? migStore[k] : null),
+  setItem: (k, v) => { migStore[k] = String(v); },
+  removeItem: k => { delete migStore[k]; }
+};
+const oldSnap = JSON.stringify({ v: 7, savedAt: 123456, silver: 4321, mapsData: { jiangnan: { buildings: [], roads: [], bridges: [], mianmians: [{ id: 'M0', x: 1, z: 1 }] } }, currentMapId: 'jiangnan' });
+migStore['mcdragonrising.v0.7.save'] = oldSnap;
+migStore['mcdragonrising.v0.7.slot.0'] = oldSnap;
+const mgr = new Game();
+mgr.ui = makeUIStub();
+mgr.load();
+ok(mgr.listSaves().length === 2, '旧版 v0.7 自动存档与栏位迁移为独立存档');
+ok(mgr.listSaves().some(function (m) { return m.name === 'v0.7 自动存档' && m.auto; }) && mgr.listSaves().some(function (m) { return m.name === 'v0.7 栏位 1'; }), '迁移后存档名称正确');
+ok(mgr.readSave(mgr.listSaves()[0].id).mapsData.jiangnan.mianmians.length === 1, '迁移后棉绵数据保留');
+sandbox.localStorage = {
+  getItem: k => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
+  setItem: (k, v) => { store[k] = String(v); },
+  removeItem: k => { delete store[k]; }
+};
+
+console.log('== v0.8：奇迹建筑建模与跨舆图判定 ==');
+['huanghelou', 'zijincheng', 'yiheyuan'].forEach(function (id) {
+  [1, 2, 3].forEach(function (lv) {
+    let grp = null, err = null;
+    try { grp = B.build(id, { level: lv }); } catch (e) { err = e; }
+    ok(!!grp && !err && grp.children.length > 30, B.get(id).name + ' ' + lv + ' 级模型可构建（部件 ' + (grp ? grp.children.length : 0) + '）' + (err ? '：' + err.message : ''));
+  });
+});
+const buildErr = [];
+B.DEFS.forEach(function (d) { try { B.build(d.id, { level: 1 }); } catch (e) { buildErr.push(d.id + ': ' + e.message); } });
+ok(buildErr.length === 0, '全部 ' + B.DEFS.length + ' 种建筑模型可构建' + (buildErr.length ? '（失败：' + buildErr.join('; ') + '）' : ''));
+// 跨舆图查找奇迹：建在长安的紫禁城，在江南也能查到、升级、判定已建成
+const wg = new Game();
+wg.ui = makeUIStub();
+wg.unlocked = { jiangnan: true, changan: true };
+wg.mapData('changan').buildings.push({ type: 'zijincheng', cx: 10, cz: 10, x: 10, z: 10, rot: 0, w: 13, d: 11, on: true, level: 1, done: true });
+ok(wg.currentMapId === 'jiangnan' && !!wg.findWonder('zijincheng'), '建在别张舆图的紫禁城也能查到');
+ok(wg.wonderIsDone(wg.findWonder('zijincheng').rec) === true, '别图的紫禁城视为已建成');
+// 升级条件：人口 ≥ 20 且建有医馆
+for (let i = 0; i < 5; i++) wg.mapData('jiangnan').buildings.push({ type: 'house', on: true, level: 1, cx: i, cz: 0, x: i, z: 0, w: 3, d: 3 });
+wg.mapData('jiangnan').buildings.push({ type: 'clinic', on: true, level: 1, cx: 9, cz: 0, x: 9, z: 0, w: 4, d: 4 });
+wg.silver = 99999;
+const recZ = wg.findWonder('zijincheng').rec;
+ok(wg.upgradeWonder('zijincheng') === true && recZ.level === 2, '别图的紫禁城可以升级');
+ok(wg.mapData('jiangnan').buildings.every(function (b) { return b.type !== 'zijincheng'; }), '升级不会在别图重复建造');
+// 旧存档奇迹缺少 done 字段时按 buildLeft 判断，不误报“未建成”
+const legacyDone = { type: 'huanghelou', cx: 1, cz: 1, x: 1, z: 1, rot: 0, w: 9, d: 9, on: true, level: 1 };
+wg.mapData('jiangnan').buildings.push(legacyDone);
+ok(wg.wonderIsDone(legacyDone) === true, '旧存档奇迹缺少 done 字段时视为已建成');
+const building = { type: 'yiheyuan', cx: 2, cz: 2, x: 2, z: 2, rot: 0, w: 12, d: 10, on: true, level: 1, done: false, buildLeft: 50 };
+wg.mapData('jiangnan').buildings.push(building);
+ok(wg.wonderIsDone(building) === false && wg.browseWonder('yiheyuan') === false, '施工中的奇迹不能游览');
+// 目标“千古奇迹”跨舆图统计已竣工奇迹
+ok(wg.countDoneBuildings('zijincheng') === 1 && wg.countDoneBuildings('yiheyuan') === 0, '目标统计已竣工奇迹且不计施工中的');
+// 读档归一化：缺少 done 的奇迹补齐为已建成
+const norm = new Game();
+norm.ui = makeUIStub();
+norm.applySnapshot({ v: 7, silver: 10, currentMapId: 'jiangnan', mapsData: { jiangnan: { buildings: [{ type: 'huanghelou', x: 1, z: 1, cx: 1, cz: 1, w: 9, d: 9, on: true, level: 1 }], roads: [], bridges: [] } }, unlocked: { jiangnan: true } }, false);
+ok(norm.mapData('jiangnan').buildings[0].done === true, '读档时为缺少 done 的旧奇迹补上已建成标记');
+
+console.log('== v0.8：联机互访与协助建造 ==');
+const vg = new Game();
+vg.ui = makeUIStub();
+vg.net.id = 'p1';
+vg.mapData('jiangnan').buildings.push({ type: 'house', cx: 3, cz: 3, rot: 0, w: 1, d: 1, x0: 3, x1: 3, z0: 3, z1: 3, x: 3, z: 3, on: false, level: 1 });
+const hostData = { mapsData: { jiangnan: { buildings: [{ type: 'teahouse', cx: 9, cz: 9, rot: 0, w: 4, d: 4, x0: 8, x1: 10, z0: 8, z1: 10, x: 9, z: 9, on: true, level: 1 }], roads: [], bridges: [] } }, unlocked: { jiangnan: true } };
+ok(vg.enterVisit('房主甲', 'p0', hostData) === true, '可进入参观模式');
+ok(vg.visit.active && vg.canBuildNow() === false, '参观时只读，不能建造');
+ok(vg.mapData('jiangnan').buildings.length === 1 && vg.mapData('jiangnan').buildings[0].type === 'teahouse', '参观时显示对方城市布局');
+vg.leaveVisit();
+ok(vg.visit === null && vg.canBuildNow() === true && vg.mapData('jiangnan').buildings[0].type === 'house', '离开参观恢复自己的城市');
+vg.enterVisit('房主甲', 'p0', hostData);
+vg.onHelpAnswer({ t: 'help:accept', to: 'p1', name: '房主甲' });
+ok(vg.visit.canHelp === true && vg.canBuildNow() === true, '房主同意后可协助建造');
+vg.onHelpAnswer({ t: 'help:revoke', to: 'p1' });
+ok(vg.visit.canHelp === false && vg.canBuildNow() === false, '房主收回权限后恢复只读');
+vg.onHelpAnswer({ t: 'help:accept', to: 'p99' });
+ok(vg.visit.canHelp === false, '发给别人的同意消息不影响自己');
+vg.onHelpAnswer({ t: 'help:deny', to: 'p1', name: '房主甲' });
+ok(vg.visit.canHelp === false, '房主拒绝后不能协助建造');
+const hg = new Game();
+hg.ui = makeUIStub();
+hg.onHelpRequest('侠客乙', 'p2');
+ok(hg.helpRequests.length === 1 && hg.helpRequests[0].name === '侠客乙', '收到协助建造请求');
+hg.answerHelpRequest('p2', false);
+ok(hg.helpRequests.length === 0, '拒绝后移除请求');
+const ig = new Game();
+ig.ui = makeUIStub();
+ig.mapData('jiangnan').mianmians = [{ id: 'MINE', x: 2, z: 2, lucky: true }];
+ig.importState(hostData);
+ok(ig.mapData('jiangnan').buildings.length === 1 && ig.mapData('jiangnan').mianmians.some(function (m) { return m.id === 'MINE'; }), '同步房主布局时保留自己的棉绵');
 
 console.log('\n通过 ' + pass + ' 项，失败 ' + fail + ' 项');
 process.exit(fail ? 1 : 0);

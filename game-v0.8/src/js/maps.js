@@ -26,6 +26,9 @@
         { type: 'teahouse', x: 44, z: -44, rot: -Math.PI / 2, scale: 1.15 },
         { type: 'pavilion', x: 30, z: 42, rot: 0, scale: 1.3 }
       ],
+      caves: [
+        { x: 52, z: 58 }, { x: 46, z: -58 }, { x: -60, z: 54 }
+      ],
       flats: []
     },
     {
@@ -45,6 +48,9 @@
         { type: 'attic', x: -18, z: -38, rot: 0, scale: 0.9 },
         { type: 'shop', x: 18, z: -38, rot: 0, scale: 1.2 }
       ],
+      caves: [
+        { x: 60, z: -60 }, { x: -36, z: -60 }, { x: -60, z: 10 }
+      ],
       flats: []
     },
     {
@@ -63,6 +69,9 @@
         { type: 'attic', x: 30, z: -40, rot: 0, scale: 0.85 },
         { type: 'gate', x: 0, z: -22, rot: 0, scale: 1.3 }
       ],
+      caves: [
+        { x: -58, z: -6 }, { x: 18, z: -60 }, { x: 58, z: 36 }
+      ],
       flats: []
     },
     {
@@ -80,6 +89,9 @@
         { type: 'palace', x: 0, z: -40, rot: 0, scale: 1.0 },
         { type: 'attic', x: 30, z: -42, rot: 0, scale: 1.0 },
         { type: 'attic', x: -30, z: -42, rot: 0, scale: 1.0 }
+      ],
+      caves: [
+        { x: 56, z: -60 }, { x: 2, z: -58 }, { x: 24, z: 60 }
       ],
       flats: []
     }
@@ -182,6 +194,11 @@
     terrain(mapOrId) {
       const m = typeof mapOrId === 'string' ? byId[mapOrId] : mapOrId;
       return (m || MAPS[0])._terrain;
+    },
+    // v0.8：地图上的洞穴点位（可派探险小队进入寻宝）
+    caves(mapOrId) {
+      const m = typeof mapOrId === 'string' ? byId[mapOrId] : mapOrId;
+      return ((m || MAPS[0]).caves || []).slice();
     }
   };
 })(window);

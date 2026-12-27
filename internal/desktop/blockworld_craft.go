@@ -185,7 +185,7 @@ func (a *BlockWorldApp) toggle3D(d *Desktop) {
 	a.view3D = !a.view3D
 	a.mining = false
 	a.mineProg = 0
-	a.mouseLooking = false
+	a.mouseInit = false
 	if a.view3D {
 		if a.pz <= 0 || a.pz >= float64(a.world.D*bwTile) {
 			a.pz = float64(bwMidZ*bwTile) + (bwTile-bwPW)/2
