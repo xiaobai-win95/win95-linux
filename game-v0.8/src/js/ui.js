@@ -681,35 +681,34 @@
         head.appendChild(U.el('b', null, c.name + (st.established ? ' · 已建交' : '')));
         head.appendChild(U.el('span', 'city-rel', '关系 ' + st.relation + '/100'));
         row.appendChild(head);
-        row.appendChild(U.el('small', null, c.desc + ' · 特产：' + (GOODS[c.specialty] || c.specialty) + ' · 喜好：' + c.likes.map(function (k) { return GOODS[k] || k; }).join('、')));
+        row.appendChild(U.el('small', null, c.desc + ' · 特产：' + (GOODS[c.specialty] || c.specialty) + ' · 喜好：' + c.likes.map(function (k) { return GOODS[k] || k; }).join('、') + (st.established ? ' · 已建交：仍可继续送礼，对方也会遣使回礼' : '')));
         const bar = U.el('div', 'nb'); bar.appendChild(U.el('i', null, '')); bar.firstChild.style.width = st.relation + '%'; row.appendChild(bar);
-        if (!st.established) {
-          const form = U.el('div', 'gift-form');
-          const sel = document.createElement('select');
-          sel.className = 'gift-good';
-          Object.keys(GOODS).forEach(function (k) {
-            const o = document.createElement('option'); o.value = k;
-            o.textContent = GOODS[k] + '（库存 ' + (g.inventory[k] || 0) + '）' + (c.likes.indexOf(k) >= 0 ? ' ★喜爱' : '');
-            sel.appendChild(o);
-          });
-          const inp = document.createElement('input');
-          inp.type = 'number'; inp.min = '1'; inp.max = '99'; inp.value = '2'; inp.className = 'gift-n';
-          const btn = U.el('button', 'sbtn load', '送礼');
-          btn.addEventListener('click', function () {
-            const n = Math.max(1, Math.min(99, parseInt(inp.value, 10) || 1));
-            const res = g.giftCity(c.id, sel.value, n);
-            if (!res.ok) U.toast(res.reason || '送礼失败', 'warn');
-            self.renderDiplomacy();
-          });
-          const sbtn = U.el('button', 'sbtn', '送银 50 两');
-          sbtn.addEventListener('click', function () {
-            const res = g.giftSilver(c.id, 50);
-            if (!res.ok) U.toast(res.reason || '送礼失败', 'warn');
-            self.renderDiplomacy();
-          });
-          form.appendChild(sel); form.appendChild(inp); form.appendChild(btn); form.appendChild(sbtn);
-          row.appendChild(form);
-        }
+        // v0.8.2：建交后也保留送礼表单，可继续送礼提升关系；对方也会遣使回礼
+        const form = U.el('div', 'gift-form');
+        const sel = document.createElement('select');
+        sel.className = 'gift-good';
+        Object.keys(GOODS).forEach(function (k) {
+          const o = document.createElement('option'); o.value = k;
+          o.textContent = GOODS[k] + '（库存 ' + (g.inventory[k] || 0) + '）' + (c.likes.indexOf(k) >= 0 ? ' ★喜爱' : '');
+          sel.appendChild(o);
+        });
+        const inp = document.createElement('input');
+        inp.type = 'number'; inp.min = '1'; inp.max = '99'; inp.value = '2'; inp.className = 'gift-n';
+        const btn = U.el('button', 'sbtn load', st.established ? '再送礼' : '送礼');
+        btn.addEventListener('click', function () {
+          const n = Math.max(1, Math.min(99, parseInt(inp.value, 10) || 1));
+          const res = g.giftCity(c.id, sel.value, n);
+          if (!res.ok) U.toast(res.reason || '送礼失败', 'warn');
+          self.renderDiplomacy();
+        });
+        const sbtn = U.el('button', 'sbtn', '送银 50 两');
+        sbtn.addEventListener('click', function () {
+          const res = g.giftSilver(c.id, 50);
+          if (!res.ok) U.toast(res.reason || '送礼失败', 'warn');
+          self.renderDiplomacy();
+        });
+        form.appendChild(sel); form.appendChild(inp); form.appendChild(btn); form.appendChild(sbtn);
+        row.appendChild(form);
         list.appendChild(row);
       });
     }

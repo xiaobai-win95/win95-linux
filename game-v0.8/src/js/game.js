@@ -1,4 +1,4 @@
-/* MC龙之崛起 v0.8 — 游戏主控制器：上帝视角、道路连通、目标🎯、居民需求、奇迹、案件、暂停/菜单、无限存档、棉绵与房屋升级、联机共建/互访、外贸建交、洞穴探险、钓鱼老头 */
+/* MC龙之崛起 v0.8.2 — 游戏主控制器：上帝视角、道路连通、目标🎯、居民需求、奇迹、案件、暂停/菜单、无限存档、棉绵与房屋升级、联机共建/互访、外贸建交、洞穴探险、钓鱼老头 */
 (function (global) {
   'use strict';
   const T = global.THREE;
@@ -62,6 +62,7 @@
   const FISH_INTERVAL = 25;               // 河边钓鱼老头送鱼干间隔（秒）
   const CARAVAN_INTERVAL = 40;            // 建交商队到访间隔（秒）
   const CARAVAN_TTL = 75;                 // 商队停留时间（秒）
+  const CITY_GIFT_INTERVAL = 45;          // 建交城市遣使回礼间隔（秒）
 
   // 随机事件表
   const EVENTS = [
@@ -175,6 +176,7 @@
     this.caveRuns = {};                     // 'mapId:idx' -> 剩余冷却秒数
     this.fishTimer = FISH_INTERVAL;
     this.caravanTimer = 20;
+    this.cityGiftTimer = 30;                // v0.8.2：建交城市遣使回礼倒计时（秒）
     this.visit = null;                      // 联机互访状态 { hostName, hostId, active, canHelp, pendingHelp, own }
     this.helpRequests = [];                 // 收到的协助建造请求 [{ id, name }]
     this._initDiplomacy();
@@ -228,7 +230,7 @@
           self.updateCamera(0);
           self.world.setSunTarget(self.camTarget.x, self.camTarget.z);
           self.hideLoading();
-          self.log('欢迎来到 MC龙之崛起 v0.8（上帝视角）', 'good');
+          self.log('欢迎来到 MC龙之崛起 v0.8.2（上帝视角）', 'good');
           self.log('先选「道路」拖拽铺路，再选建筑放在道路旁才会产出银两', 'info');
           self.log('点击传送门可前往其他舆图，每座传送门需 750 两解锁', 'info');
           self.log('右上「存档」可随时新建/读取/复制/删除存档；自动存档每 3 秒新建一个，不再覆盖', 'info');
@@ -253,7 +255,7 @@
 
   Game.prototype.hideLoading = function () {
     window.__MC_READY = true;
-    console.log('[MC龙之崛起] v0.8 初始化完成，3D 场景已就绪。');
+    console.log('[MC龙之崛起] v0.8.2 初始化完成，3D 场景已就绪。');
     const l = document.getElementById('loading');
     if (!l) return;
     setTimeout(function () { l.classList.add('hide'); }, 200);
@@ -286,6 +288,7 @@
       mianmianLuckyHits: this.mianmianLuckyHits || 0,
       diplomacy: JSON.parse(JSON.stringify(this.diplomacy || {})),
       caravans: JSON.parse(JSON.stringify(this.caravans || [])),
+      cityGiftTimer: this.cityGiftTimer,
       caveRuns: JSON.parse(JSON.stringify(this.caveRuns || {}))
     };
   };
@@ -390,6 +393,7 @@
     }
     this.fishTimer = FISH_INTERVAL;
     this.caravanTimer = CARAVAN_INTERVAL;
+    this.cityGiftTimer = (typeof d.cityGiftTimer === 'number' && isFinite(d.cityGiftTimer) && d.cityGiftTimer > 0) ? Math.min(120, d.cityGiftTimer) : 30;
     this.travelers = {};
     this.hadPop = this.rawPop() > 0;
     if (this.playerName) this.net.name = this.playerName;
@@ -1099,7 +1103,7 @@
       const m = /^(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(String(t || '').replace(/^game-v/i, '').replace(/^v/i, ''));
       return m ? [Number(m[1]), Number(m[2] || 0), Number(m[3] || 0)] : null;
     };
-    const cur = parseVer((window.MC_VERSION || '0.8.1'));
+    const cur = parseVer((window.MC_VERSION || '0.8.0'));
     return fetch('https://api.github.com/repos/xiaobai-win95/win95-linux/releases?per_page=50')
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (list) {
@@ -1969,58 +1973,108 @@
     const city = FOREIGN_CITIES.find(function (c) { return c.id === cityId; });
     if (!city) return { ok: false, reason: '没有这座城市' };
     const st = this.cityState(cityId);
-    if (st.established) return { ok: false, reason: '已与「' + city.name + '」建交，无需再送礼' };
     const n = Math.max(1, Math.floor(Number(count) || 1));
     const gname = GOODS_NAMES[good] || good;
     if ((this.inventory[good] || 0) < n) return { ok: false, reason: '库存不足，需要 ' + n + ' 份' + gname };
     this.inventory[good] -= n;
     const liked = city.likes.indexOf(good) >= 0;
-    const gain = (liked ? 12 : 5) + Math.min(6, Math.floor((n - 1) / 2) * 2);
+    const want = (liked ? 12 : 5) + Math.min(6, Math.floor((n - 1) / 2) * 2);
+    const wasEstablished = !!st.established;
+    const before = st.relation;
     st.gifts = (st.gifts || 0) + 1;
-    st.relation = Math.min(100, st.relation + gain);
+    st.relation = Math.min(100, st.relation + want);
+    const gain = st.relation - before;
     let established = false;
-    if (st.relation >= 60) {
+    if (!st.established && st.relation >= 60) {
       const chance = Math.min(1, (st.relation - 50) / 40);
       if (Math.random() < chance) { st.established = true; established = true; }
     }
     if (established) {
       this.log('【外贸建交】「' + city.name + '」收下' + gname + ' ×' + n + '，愿与我国通商建交！商队将往来贸易站', 'good');
       U.toast('与「' + city.name + '」成功建交！', 'good');
+    } else if (wasEstablished) {
+      this.log('【外贸】向已建交的「' + city.name + '」再赠' + gname + ' ×' + n + '，关系 +' + gain + '（现 ' + st.relation + '/100）' + (gain === 0 ? '，关系已满，对方仍欣然收下' : (liked ? '，对方甚是喜欢' : '')), 'info');
+      U.toast(gain > 0 ? '「' + city.name + '」关系 +' + gain + '（' + st.relation + '/100）' : '「' + city.name + '」关系已满（100/100）', 'good');
     } else {
       this.log('【外贸】向「' + city.name + '」赠送' + gname + ' ×' + n + '，关系 +' + gain + '（现 ' + st.relation + '/100）' + (liked ? '，对方甚是喜欢' : ''), 'info');
       U.toast('「' + city.name + '」关系 +' + gain + '（' + st.relation + '/100）', 'good');
     }
     this.save();
     if (this.ui) { if (this.ui.renderDiplomacy) this.ui.renderDiplomacy(); this.ui.updateStats(); }
-    return { ok: true, relation: st.relation, gain: gain, established: established, liked: liked };
+    return { ok: true, relation: st.relation, gain: gain, established: established, liked: liked, wasEstablished: wasEstablished };
   };
-  // 送礼（银两）：每 10 两提升 1 点关系
+  // 送礼（银两）：每 10 两提升 1 点关系；建交后仍可继续送礼
   Game.prototype.giftSilver = function (cityId, amount) {
     const city = FOREIGN_CITIES.find(function (c) { return c.id === cityId; });
     if (!city) return { ok: false, reason: '没有这座城市' };
     const st = this.cityState(cityId);
-    if (st.established) return { ok: false, reason: '已与「' + city.name + '」建交，无需再送礼' };
     const amt = Math.max(10, Math.floor(Number(amount) || 10));
     if (this.silver < amt) return { ok: false, reason: '银两不足，需 ' + amt + ' 两' };
     this.silver -= amt;
-    const gain = Math.max(1, Math.floor(amt / 10));
+    const want = Math.max(1, Math.floor(amt / 10));
+    const wasEstablished = !!st.established;
+    const before = st.relation;
     st.gifts = (st.gifts || 0) + 1;
-    st.relation = Math.min(100, st.relation + gain);
+    st.relation = Math.min(100, st.relation + want);
+    const gain = st.relation - before;
     let established = false;
-    if (st.relation >= 60) {
+    if (!st.established && st.relation >= 60) {
       const chance = Math.min(1, (st.relation - 50) / 40);
       if (Math.random() < chance) { st.established = true; established = true; }
     }
     if (established) {
       this.log('【外贸建交】「' + city.name + '」收下 ' + amt + ' 两厚礼，愿与我国通商建交！', 'good');
       U.toast('与「' + city.name + '」成功建交！', 'good');
+    } else if (wasEstablished) {
+      this.log('【外贸】向已建交的「' + city.name + '」再赠银两 ' + amt + ' 两，关系 +' + gain + '（现 ' + st.relation + '/100）' + (gain === 0 ? '，关系已满，对方仍欣然收下' : ''), 'info');
+      U.toast(gain > 0 ? '「' + city.name + '」关系 +' + gain + '（' + st.relation + '/100）' : '「' + city.name + '」关系已满（100/100）', 'good');
     } else {
       this.log('【外贸】向「' + city.name + '」赠送银两 ' + amt + ' 两，关系 +' + gain + '（现 ' + st.relation + '/100）', 'info');
       U.toast('「' + city.name + '」关系 +' + gain + '（' + st.relation + '/100）', 'good');
     }
     this.save();
     if (this.ui) { if (this.ui.renderDiplomacy) this.ui.renderDiplomacy(); this.ui.updateStats(); }
-    return { ok: true, relation: st.relation, gain: gain, established: established };
+    return { ok: true, relation: st.relation, gain: gain, established: established, wasEstablished: wasEstablished };
+  };
+  // v0.8.2：建交城市也会遣使回礼——每隔一段时间送来银两或特产，并提升关系
+  Game.prototype.tickCityGifts = function (dt) {
+    const est = this.establishedCities();
+    if (!est.length) { this.cityGiftTimer = Math.min(this.cityGiftTimer, 15); return; }
+    this.cityGiftTimer -= dt;
+    if (this.cityGiftTimer > 0) return;
+    this.cityGiftTimer = CITY_GIFT_INTERVAL;
+    this.receiveCityGift();
+  };
+  Game.prototype.receiveCityGift = function (cityId) {
+    const est = this.establishedCities();
+    if (!est.length) return null;
+    let city = null;
+    if (cityId) city = est.find(function (c) { return c.id === cityId; }) || null;
+    if (!city) city = est[Math.floor(Math.random() * est.length)];
+    const st = this.cityState(city.id);
+    const before = st.relation;
+    st.relation = Math.min(100, st.relation + 2);
+    const gain = st.relation - before;
+    const res = { ok: true, cityId: city.id, cityName: city.name, silver: 0, good: null, count: 0, gain: gain };
+    let text;
+    if (Math.random() < 0.4) {
+      const amt = 20 + Math.floor(Math.random() * 4) * 10;   // 20 / 30 / 40 / 50 两
+      this.silver += amt;
+      res.silver = amt;
+      text = '「' + city.name + '」遣使送来银两 ' + amt + ' 两';
+    } else {
+      const pool = [city.specialty].concat(city.likes || []);
+      const good = pool[Math.floor(Math.random() * pool.length)];
+      const count = 2 + Math.floor(Math.random() * 3);       // 2~4 份
+      this.inventory[good] = (this.inventory[good] || 0) + count;
+      res.good = good; res.count = count;
+      text = '「' + city.name + '」遣使送来' + (GOODS_NAMES[good] || good) + ' ×' + count;
+    }
+    this.log('【外贸】' + text + '，关系 +' + gain + '（现 ' + st.relation + '/100）', 'good');
+    U.toast(text + '（关系 +' + gain + '）', 'good');
+    this.save();
+    if (this.ui) { if (this.ui.renderDiplomacy) this.ui.renderDiplomacy(); this.ui.updateStats(); }
+    return res;
   };
   // 建交城市的商队定期抵达贸易站
   Game.prototype.tickCaravans = function (dt) {
@@ -2623,6 +2677,7 @@
       this.tickFishing(simDt);
       this.tickCaves(simDt);
       this.tickCaravans(simDt);
+      this.tickCityGifts(simDt);
       this.cases.update(simDt);
       this.checkGoals();
       if (!this.hadPop && this.rawPop() > 0) this.hadPop = true;

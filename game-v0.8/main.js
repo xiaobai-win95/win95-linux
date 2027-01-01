@@ -1,4 +1,4 @@
-/* MC龙之崛起 v0.8.1 — Electron 主进程：单独窗口内运行游戏，内置联机中继与 OTA */
+/* MC龙之崛起 v0.8.2 — Electron 主进程：单独窗口内运行游戏，内置联机中继与 OTA */
 'use strict';
 const { app, BrowserWindow, ipcMain, Menu, shell } = require('electron');
 const path = require('path');
@@ -14,7 +14,7 @@ const relay = createRelay(function (s) { console.log('[MC龙之崛起] ' + s); }
 function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 780, minWidth: 900, minHeight: 600,
-    title: 'MC龙之崛起 v0.8.1',
+    title: 'MC龙之崛起 v0.8.2',
     backgroundColor: '#0c0a08',
     icon: path.join(__dirname, 'assets', 'icons', 'icon.png'),
     webPreferences: {
@@ -134,7 +134,7 @@ ipcMain.handle('mc:open-site', async function () {
 
 
 /* OTA：从 GitHub Releases 检查游戏新版本并下载到「下载」目录。
-   游戏 Release 与系统镜像同仓库（xiaobai-win95/win95-linux），标签形如 game-v0.8.1；
+   游戏 Release 与系统镜像同仓库（xiaobai-win95/win95-linux），标签形如 game-v0.8 / game-v0.8.2；
    必须列出全部 Release 再按 game-v* 过滤，不能使用 /releases/latest（那会被系统版本占用）。 */
 const ota = require('./src/ota');
 function httpsJSON(url, redirects) {

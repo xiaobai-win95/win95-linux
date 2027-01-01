@@ -1,11 +1,11 @@
 /* MC龙之崛起 OTA 版本选择与资产匹配（主进程与自检共用，不依赖 Electron） */
 'use strict';
 
-// 游戏与系统安装镜像共用同一个 GitHub 仓库，游戏 Release 的标签形如 game-v0.8 / game-v0.8.1。
+// 游戏与系统安装镜像共用同一个 GitHub 仓库，游戏 Release 的标签形如 game-v0.8 / game-v0.8.2。
 const OTA_REPO = 'xiaobai-win95/win95-linux';
 const RELEASES_URL = 'https://api.github.com/repos/' + OTA_REPO + '/releases?per_page=50';
 
-// parseVersion('v0.8.1') / parseVersion('game-v0.8') -> [0, 8, 1]
+// parseVersion('v0.8.2') / parseVersion('game-v0.8') -> [0, 8, 2]
 function parseVersion(text) {
   let s = String(text == null ? '' : text).trim();
   s = s.replace(/^game-v/i, '').replace(/^v/i, '');

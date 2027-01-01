@@ -493,7 +493,7 @@ for (let i = 0; i < 40 && !est; i++) {
   if (r.established) est = true;
 }
 ok(est && dg.cityState('luoyang').established === true, '关系足够后成功建交');
-ok(dg.giftCity('luoyang', 'cloth', 1).ok === false, '已建交城市无需再送礼');
+ok(dg.giftCity('luoyang', 'cloth', 1).ok === true, '已建交城市仍可继续送礼');
 const gs = dg.giftSilver('jinling', 50);
 ok(gs.ok && dg.silver === 950 && dg.cityState('jinling').relation === 5, '送银 50 两提升 5 点关系');
 dg.caravans = [];
@@ -512,6 +512,38 @@ dg2.cityState('luoyang').established = true;
 dg2.caravanTimer = 0;
 dg2.tickCaravans(1);
 ok(dg2.caravans.length === 0, '没有贸易站时商队不来访');
+
+console.log('== v0.8.2：建交后仍可送礼 / 对方遣使回礼 ==');
+const dg3 = new Game();
+dg3.ui = makeUIStub();
+dg3.silver = 1000;
+dg3.inventory.cloth = 20;
+dg3.cityState('luoyang').established = true;
+dg3.cityState('luoyang').relation = 80;
+const g3 = dg3.giftCity('luoyang', 'cloth', 2);
+ok(g3.ok === true && g3.wasEstablished === true && g3.relation > 80, '建交后仍可送礼并提升关系');
+const s3 = dg3.giftSilver('luoyang', 50);
+ok(s3.ok === true && s3.wasEstablished === true && dg3.silver === 950, '建交后仍可送银两');
+dg3.cityState('luoyang').relation = 100;
+const g3b = dg3.giftCity('luoyang', 'cloth', 1);
+ok(g3b.ok === true && g3b.gain === 0 && g3b.relation === 100, '关系已满时仍可送礼（不报错）');
+const dg4 = new Game();
+dg4.ui = makeUIStub();
+dg4.silver = 0;
+dg4.inventory = {};
+dg4.cityState('luoyang').relation = 10;
+const noEst = dg4.tickCityGifts(999);
+ok(noEst === undefined && dg4.cityGiftTimer <= 15, '未建交时不会收到回礼');
+dg4.cityState('luoyang').established = true;
+dg4.cityGiftTimer = 0;
+dg4.tickCityGifts(0.1);
+ok(dg4.silver > 0 || Object.keys(dg4.inventory).length > 0, '建交城市会遣使送来银两或特产');
+ok(dg4.cityState('luoyang').relation >= 12, '收到回礼后关系提升');
+const rg = dg4.receiveCityGift('luoyang');
+ok(!!rg && rg.ok === true && rg.cityId === 'luoyang' && (rg.silver > 0 || (rg.good && rg.count > 0)), 'receiveCityGift 返回回礼明细');
+const rg2 = dg4.receiveCityGift('nope');
+ok(!!rg2 && rg2.cityId === 'luoyang', '指定未建交城市时改为随机挑选建交城市');
+ok(dg4.receiveCityGift('luoyang').gain >= 0, '回礼关系增益不为负');
 
 console.log('== v0.8：无限存档系统 ==');
 const sg = new Game();

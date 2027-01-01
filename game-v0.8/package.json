@@ -1,8 +1,8 @@
 {
   "name": "mc-dragon-rising",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "productName": "MC龙之崛起",
-  "description": "MC龙之崛起 — 3D 中国古代经营沙盒游戏（v0.8.1）",
+  "description": "MC龙之崛起 — 3D 中国古代经营沙盒游戏（v0.8.2）",
   "main": "main.js",
   "author": "Windows 95 Linux 产品团队",
   "license": "Apache-2.0",
@@ -47,7 +47,7 @@
         { "target": "nsis", "arch": ["x64", "ia32"] },
         { "target": "portable", "arch": ["x64"] }
       ],
-      "artifactName": "MC龙之崛起-v0.8.1-Windows-${arch}.${ext}"
+      "artifactName": "MC龙之崛起-v0.8.2-Windows-${arch}.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -63,7 +63,7 @@
         { "target": "tar.gz", "arch": ["x64", "arm64"] }
       ],
       "category": "Game",
-      "artifactName": "MC龙之崛起-v0.8.1-Linux-${arch}.${ext}",
+      "artifactName": "MC龙之崛起-v0.8.2-Linux-${arch}.${ext}",
       "extraFiles": [
         { "from": "启动MC龙之崛起.sh", "to": "启动MC龙之崛起.sh" }
       ]
@@ -75,7 +75,7 @@
         { "target": "zip", "arch": ["arm64"] }
       ],
       "category": "public.app-category.games",
-      "artifactName": "MC龙之崛起-v0.8.1-macOS-${arch}.${ext}"
+      "artifactName": "MC龙之崛起-v0.8.2-macOS-${arch}.${ext}"
     },
     "extraResources": [
       { "from": "vendor", "to": "vendor" },
